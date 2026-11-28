@@ -1,0 +1,146 @@
+import { LANGUAGES } from '../core/languages';
+import { DEFAULT_SETTINGS, type SettingsError } from '../core/storage';
+import { TEXT_SCALES, type Settings, type TextScale } from '../core/types';
+import { h } from './dom';
+
+export interface SettingsHandlers {
+  /** null = saved; 'cancelled' = the user backed out of a confirm; otherwise the error to show. */
+  onSave(next: Settings): SettingsError | 'cancelled' | null;
+  onClear(): void;
+}
+
+export interface SettingsDialog {
+  readonly root: HTMLDialogElement;
+  open(settings: Settings, notice?: string): void;
+}
+
+const KEY_URL = 'https://platform.deepseek.com/api_keys';
+const SCENE_PLACEHOLDER =
+  "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Emre = 엠레";
+
+export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
+  const f = createFields();
+  const notice = h('p', { class: 'settings__notice', hidden: true });
+  const error = h('p', { class: 'settings__error', role: 'alert' });
+  const clear = h('button', { type: 'button', class: 'settings__clear' }, 'Clear conversation');
+  const cancel = h('button', { type: 'button', class: 'settings__cancel' }, 'Cancel');
+  const save = h('button', { type: 'submit', class: 'settings__save' }, 'Save');
+  const form = h(
+    'form',
+    { class: 'settings', novalidate: true },
+    h('h2', { class: 'settings__title' }, 'Settings'),
+    notice,
+    ...f.layout,
+    error,
+    h('div', { class: 'settings__actions' }, clear, cancel, save),
+  );
+  const dialog = h('dialog', { class: 'settings-dialog', 'aria-label': 'Settings' }, form);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const result = handlers.onSave(f.read());
+    if (result === null) dialog.close();
+    else if (result !== 'cancelled') showError(result);
+  });
+  cancel.addEventListener('click', () => dialog.close());
+  clear.addEventListener('click', () => {
+    if (!window.confirm('Clear the whole conversation on this device?')) return;
+    handlers.onClear();
+    dialog.close();
+  });
+
+  const showError = (err: SettingsError) => {
+    error.textContent = err.message;
+    if (err.field === 'baseUrl') f.advanced.open = true;
+    f.inputs[err.field].focus();
+  };
+
+  return {
+    root: dialog,
+    open(settings, message) {
+      f.fill(settings);
+      error.textContent = '';
+      notice.textContent = message ?? '';
+      notice.hidden = !message;
+      if (!dialog.open) dialog.showModal();
+    },
+  };
+}
+
+function createFields() {
+  const apiKey = h('input', { name: 'apiKey', type: 'password', autocomplete: 'off', spellcheck: 'false' });
+  const langA = languageSelect('langA');
+  const langB = languageSelect('langB');
+  const scene = h('textarea', { name: 'scene', rows: '3', maxlength: '1000', placeholder: SCENE_PLACEHOLDER });
+  const flipTop = h('input', { name: 'flipTop', type: 'checkbox' });
+  const textScale = h(
+    'select',
+    { name: 'textScale' },
+    ...TEXT_SCALES.map((s) => h('option', { value: String(s) }, `${s * 100}%`)),
+  );
+  const baseUrl = h('input', { name: 'baseUrl', type: 'text', inputmode: 'url', spellcheck: 'false', autocomplete: 'off' });
+  const model = h('input', { name: 'model', type: 'text', spellcheck: 'false', autocomplete: 'off' });
+  const advanced = h(
+    'details',
+    { class: 'settings__advanced' },
+    h('summary', {}, 'Advanced'),
+    field('Base URL', baseUrl, 'Any OpenAI-compatible API. Include the version path if it has one, e.g. https://api.openai.com/v1'),
+    field('Model', model, 'Use a fast, non-thinking chat model.'),
+  );
+  const keyHelp = h(
+    'span',
+    {},
+    h('a', { href: KEY_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Get a DeepSeek key'),
+    '. It stays on this device and is sent only to the base URL under Advanced.',
+  );
+
+  return {
+    inputs: { apiKey, baseUrl, langB },
+    advanced,
+    layout: [
+      field('API key', apiKey, keyHelp),
+      h('div', { class: 'settings__row' }, field('Your language', langA), field('Their language', langB)),
+      h('p', { class: 'settings__help' }, 'You read your language and can type in any language.'),
+      field('Scene', scene, 'Who is talking to whom. Add name spellings so they stay consistent.'),
+      h('label', { class: 'settings__check' }, flipTop, 'Rotate the top half (sitting across the table)'),
+      field('Text size', textScale),
+      advanced,
+    ],
+    fill(s: Settings) {
+      apiKey.value = s.apiKey;
+      langA.value = s.langA;
+      langB.value = s.langB;
+      scene.value = s.scene;
+      flipTop.checked = s.flipTop;
+      textScale.value = String(s.textScale);
+      baseUrl.value = s.baseUrl;
+      model.value = s.model;
+    },
+    read(): Settings {
+      return {
+        apiKey: apiKey.value.trim(),
+        baseUrl: baseUrl.value.trim(),
+        model: model.value.trim() || DEFAULT_SETTINGS.model,
+        langA: langA.value,
+        langB: langB.value,
+        scene: scene.value.trim(),
+        flipTop: flipTop.checked,
+        textScale: Number(textScale.value) as TextScale,
+      };
+    },
+  };
+}
+
+function languageSelect(name: string): HTMLSelectElement {
+  return h('select', { name }, ...LANGUAGES.map((l) => h('option', { value: l.code }, l.endonym)));
+}
+
+function field(label: string, control: HTMLElement, help?: string | Node): HTMLElement {
+  return h(
+    'label',
+    { class: 'settings__field' },
+    h('span', { class: 'settings__label' }, label),
+    control,
+    help ? h('span', { class: 'settings__help' }, help) : null,
+  );
+}

@@ -1,0 +1,660 @@
+/* Nunchi — "hanji and celadon at the dinner table". Owner half: hanji paper. Guest half: celadon. */
+
+:root {
+  color-scheme: light dark;
+  --hanji: #f6f1e7;
+  --ink: #1e1b18;
+  --celadon: #e3ede6;
+  --celadon-ink: #2f5d50;
+  --table: #e9e1d2;
+  --card: #fffdf8;
+  --own-a: #f4dccb;
+  --own-b: #cbe0d3;
+  --persimmon: #d9623b;
+  --accent: #b84a26; /* persimmon, deepened to keep 5:1 with white text */
+  --on-accent: #ffffff;
+  --danger: #a3341b;
+  --line: rgb(30 27 24 / 0.12);
+  --line-strong: rgb(30 27 24 / 0.3);
+  --shadow: 0 1px 2px rgb(30 27 24 / 0.08), 0 6px 18px -6px rgb(30 27 24 / 0.14);
+  --runner: repeating-linear-gradient(90deg, rgb(185 74 38 / 0.07) 0 2px, transparent 2px 9px);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI',
+    system-ui, sans-serif;
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Nanum Myeongjo', serif;
+
+  --scale: 1;
+  --radius: 1.125rem;
+  --touch: 2.75rem;
+  --dur: 260ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hanji: #1c1a17;
+    --ink: #f1ebdf;
+    --celadon: #18241f;
+    --celadon-ink: #cfe3d8;
+    --table: #121413;
+    --card: #2a2722;
+    --own-a: #4a2c1f;
+    --own-b: #29403a;
+    --persimmon: #f07a50;
+    --accent: #f07a50;
+    --on-accent: #1a0f0a;
+    --danger: #ff9c80;
+    --line: rgb(241 235 223 / 0.12);
+    --line-strong: rgb(241 235 223 / 0.3);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -8px rgb(0 0 0 / 0.6);
+    --runner: repeating-linear-gradient(90deg, rgb(240 122 80 / 0.08) 0 2px, transparent 2px 9px);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--table);
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--ink);
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--persimmon);
+  outline-offset: 2px;
+}
+
+/* ── Table: two halves and a seam, sized to the visual viewport (keyboard-aware) ── */
+
+.table {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--vvh, 100dvh);
+  transform: translateY(var(--vv-top, 0px));
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  max-width: 34rem;
+  margin-inline: auto;
+  background: var(--table);
+}
+
+.table[data-scale='1.25'] {
+  --scale: 1.25;
+}
+
+.table[data-scale='1.5'] {
+  --scale: 1.5;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--pane-bg);
+  color: var(--pane-ink);
+}
+
+.pane[data-side='a'] {
+  --pane-bg: var(--hanji);
+  --pane-ink: var(--ink);
+  --own: var(--own-a);
+}
+
+.pane[data-side='b'] {
+  --pane-bg: var(--celadon);
+  --pane-ink: var(--celadon-ink);
+  --own: var(--own-b);
+}
+
+.pane[data-position='top'] {
+  grid-row: 1;
+}
+
+.pane[data-position='bottom'] {
+  grid-row: 3;
+}
+
+/* The person across the table reads the top half upright. */
+.table[data-flip='true'] .pane[data-position='top'] {
+  transform: rotate(180deg);
+}
+
+.pane__header {
+  padding: 0.625rem 1.125rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.table:not([data-flip='true']) .pane[data-position='top'] .pane__header {
+  padding-top: calc(0.625rem + env(safe-area-inset-top));
+}
+
+/* ── Conversation log ── */
+
+.pane__log {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0.5rem 0.875rem 0.875rem;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  scrollbar-width: thin;
+}
+
+.pane__log > :first-child {
+  margin-top: auto; /* new messages settle at the writer's edge */
+}
+
+.bubble {
+  max-width: 86%;
+  padding: 0.5rem 0.875rem 0.5625rem;
+  border-radius: var(--radius);
+  animation: bubble-in var(--dur) var(--ease) both;
+}
+
+.bubble p {
+  margin: 0;
+}
+
+.bubble--own {
+  align-self: flex-end;
+  background: var(--own);
+  border-end-end-radius: 0.375rem;
+}
+
+.bubble--other {
+  align-self: flex-start;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border-end-start-radius: 0.375rem;
+}
+
+.bubble__text {
+  font-size: calc(1.0625rem * var(--scale));
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+/* The translation is what people read across the table: largest text on screen. */
+.bubble--other .bubble__text {
+  font-size: calc(1.375rem * var(--scale));
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: -0.005em;
+}
+
+.bubble__text--waiting {
+  font-size: calc(1rem * var(--scale)) !important;
+  font-weight: 400 !important;
+  font-style: italic;
+  opacity: 0.7;
+  animation: waiting 1.4s ease-in-out infinite;
+}
+
+.bubble__original {
+  margin-top: 0.3rem !important;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--line);
+  font-size: calc(0.875rem * var(--scale));
+  line-height: 1.4;
+  opacity: 0.68;
+  white-space: pre-wrap;
+}
+
+.bubble[data-status='error'] {
+  box-shadow: none;
+  border: 1.5px dashed var(--line-strong);
+  background: transparent;
+}
+
+.bubble__status {
+  font-size: calc(0.9375rem * var(--scale));
+  line-height: 1.4;
+}
+
+.bubble--own .bubble__status {
+  margin-top: 0.25rem !important;
+}
+
+.pane[data-side='a'] .bubble__status {
+  color: var(--danger);
+}
+
+.bubble__detail {
+  margin-top: 0.2rem !important;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.75rem;
+  opacity: 0.7;
+  overflow-wrap: anywhere;
+}
+
+.bubble__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.4rem;
+}
+
+.bubble__action {
+  min-height: var(--touch);
+  padding: 0 1rem;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.bubble__action:hover {
+  background: var(--line);
+}
+
+.bubble__action:active {
+  transform: scale(0.97);
+}
+
+/* ── Seam: the table runner between the halves ── */
+
+.seam {
+  grid-row: 2;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  background: var(--runner), var(--table);
+  border-block: 1px solid var(--line);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.02), 0 8px 16px -12px rgb(0 0 0 / 0.35);
+}
+
+.seam__brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+
+.seam__brand [lang='ko'] {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.seam__settings {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.seam__settings svg {
+  fill: var(--table);
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.seam__settings:hover {
+  background: var(--line);
+}
+
+.seam__settings:active {
+  transform: rotate(-30deg);
+}
+
+/* ── Composer (writer's half) and reply button (reader's half) ── */
+
+.composer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--pane-bg);
+}
+
+.composer textarea {
+  min-height: var(--touch);
+  max-height: 8rem;
+  field-sizing: content;
+  resize: none;
+  padding: 0.6rem 1rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 1.375rem;
+  background: var(--card);
+  color: var(--ink);
+  font-size: max(16px, calc(1.0625rem * var(--scale))); /* ≥16px stops iOS zooming on focus */
+  line-height: 1.4;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.composer textarea:focus {
+  border-color: var(--persimmon);
+  outline: none;
+}
+
+.composer textarea::placeholder {
+  color: inherit;
+  opacity: 0.55;
+}
+
+.composer__send {
+  min-width: 4.25rem;
+  min-height: var(--touch);
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: 1.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms var(--ease), filter var(--dur) var(--ease);
+}
+
+.composer__send:hover {
+  filter: brightness(1.08);
+}
+
+.composer__send:active {
+  transform: scale(0.95);
+}
+
+.composer__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.reply {
+  padding: 0.625rem 0.75rem 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.table[data-flip='true'] .pane[data-position='top'] .reply {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-top)); /* rotated: its bottom sits under the status bar */
+}
+
+.reply__button {
+  display: grid;
+  place-items: center;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--pane-ink);
+  color: var(--pane-bg);
+  cursor: pointer;
+  transition: transform 120ms var(--ease), filter var(--dur) var(--ease);
+}
+
+.reply__button:hover {
+  filter: brightness(1.12);
+}
+
+.reply__button:active {
+  transform: scale(0.98);
+}
+
+.reply__label {
+  font-size: calc(1.125rem * var(--scale));
+  font-weight: 700;
+}
+
+.reply__hint {
+  font-size: 0.8125rem;
+  opacity: 0.85;
+}
+
+/* ── Settings dialog (owner-facing) ── */
+
+.settings-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--hanji);
+  color: var(--ink);
+  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.45);
+}
+
+.settings-dialog::backdrop {
+  background: rgb(18 20 19 / 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.settings-dialog[open] {
+  animation: dialog-in var(--dur) var(--ease) both;
+}
+
+.settings {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1.375rem 1.25rem 1.25rem;
+}
+
+.settings__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-style: italic;
+}
+
+.settings__notice {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--own-a);
+  line-height: 1.45;
+}
+
+.settings__field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.settings__label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.settings__help {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  opacity: 0.75;
+}
+
+.settings__help a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.settings input[type='text'],
+.settings input[type='password'],
+.settings select,
+.settings textarea {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0.55rem 0.75rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-size: 16px;
+}
+
+.settings textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.settings__check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--touch);
+  font-size: 0.9375rem;
+}
+
+.settings__check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+
+.settings__advanced summary {
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.settings__advanced[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.settings__error {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.settings__error:empty {
+  display: none;
+}
+
+.settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.settings__actions button {
+  min-height: var(--touch);
+  padding: 0 1.125rem;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings__clear {
+  margin-inline-end: auto;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  padding-inline: 0.25rem !important;
+}
+
+.settings__cancel {
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+}
+
+.settings__save {
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ── Motion ── */
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

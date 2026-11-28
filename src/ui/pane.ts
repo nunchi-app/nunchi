@@ -1,0 +1,151 @@
+import { language, needsKeyboardHint, type Language } from '../core/languages';
+import type { Message, SideId } from '../core/types';
+import { renderBubble, type BubbleContext } from './bubble';
+import { h } from './dom';
+
+export interface PaneHandlers {
+  onSend(side: SideId, text: string): void;
+  onReply(side: SideId): void;
+  onRetry(id: string): void;
+  onOpenSettings(): void;
+}
+
+export interface Pane {
+  readonly root: HTMLElement;
+  configure(langCode: string, otherCode: string): void;
+  /** Bottom = this side is writing (composer). Top = the other side is writing (reply button). */
+  setPosition(position: 'top' | 'bottom'): void;
+  render(messages: readonly Message[], streaming: ReadonlyMap<string, string>): void;
+  update(message: Message, streaming?: string): void;
+}
+
+const MAX_LENGTH = 2_000;
+const STICKY_PX = 96; // follow new messages only if the reader was already near the end
+
+export function createPane(side: SideId, handlers: PaneHandlers): Pane {
+  let lang = language('en');
+  let otherCode = 'en';
+  const items = new Map<string, HTMLLIElement>();
+  const header = h('header', { class: 'pane__header' });
+  const log = h('ol', { class: 'pane__log', 'aria-live': 'polite' });
+  const composer = createComposer((text) => handlers.onSend(side, text));
+  const reply = createReplyButton(() => handlers.onReply(side));
+  const root = h('section', { class: 'pane', 'data-side': side }, header, log, composer.form, reply.root);
+
+  const context = (streaming?: string): BubbleContext => ({
+    side,
+    lang,
+    otherCode,
+    streaming,
+    onRetry: handlers.onRetry,
+    onOpenSettings: handlers.onOpenSettings,
+  });
+  const nearEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < STICKY_PX;
+  const scrollToEnd = () => (log.scrollTop = log.scrollHeight);
+
+  return {
+    root,
+    configure(langCode, other) {
+      lang = language(langCode);
+      otherCode = other;
+      root.lang = lang.code;
+      root.setAttribute('aria-label', lang.endonym);
+      header.textContent = lang.endonym;
+      composer.configure(lang);
+      reply.configure(lang);
+    },
+    setPosition(position) {
+      root.dataset.position = position;
+      composer.form.hidden = position !== 'bottom';
+      reply.root.hidden = position !== 'top';
+    },
+    render(messages, streaming) {
+      items.clear();
+      log.replaceChildren(
+        ...messages.map((m) => {
+          const li = renderBubble(h('li'), m, context(streaming.get(m.id)));
+          items.set(m.id, li);
+          return li;
+        }),
+      );
+      scrollToEnd();
+    },
+    update(message, streaming) {
+      const follow = nearEnd();
+      const existing = items.get(message.id);
+      const li = renderBubble(existing ?? h('li'), message, context(streaming));
+      if (!existing) {
+        items.set(message.id, li);
+        log.append(li);
+      }
+      if (follow || !existing) scrollToEnd();
+    },
+  };
+}
+
+function createComposer(onSend: (text: string) => void) {
+  const textarea = h('textarea', { name: 'message', rows: '1', maxlength: String(MAX_LENGTH), enterkeyhint: 'send' });
+  const send = h('button', { type: 'submit', class: 'composer__send' });
+  const hint = h('p', { class: 'composer__hint', role: 'status', hidden: true });
+  const form = h('form', { class: 'composer' }, textarea, send, hint);
+  let code = 'en';
+  let composing = false;
+  let sendAfterComposition = false;
+
+  const updateHint = () => (hint.hidden = !needsKeyboardHint(code, textarea.value));
+  const submit = () => {
+    const text = textarea.value.trim();
+    if (!text) return;
+    textarea.value = '';
+    updateHint();
+    onSend(text);
+  };
+
+  // A Hangul syllable is still being composed while isComposing / keyCode 229: sending now would drop it.
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    submit();
+  });
+  textarea.addEventListener('compositionstart', () => (composing = true));
+  textarea.addEventListener('compositionend', () => {
+    composing = false;
+    if (sendAfterComposition) {
+      sendAfterComposition = false;
+      submit();
+    }
+  });
+  textarea.addEventListener('input', updateHint);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (composing) sendAfterComposition = true;
+    else submit();
+  });
+
+  return {
+    form,
+    configure(l: Language) {
+      code = l.code;
+      textarea.lang = l.code;
+      textarea.placeholder = l.ui.placeholder;
+      textarea.setAttribute('aria-label', l.ui.placeholder);
+      send.textContent = l.ui.send;
+      hint.textContent = l.keyboardHint?.text ?? '';
+      updateHint();
+    },
+  };
+}
+
+function createReplyButton(onReply: () => void) {
+  const label = h('span', { class: 'reply__label' });
+  const hint = h('small', { class: 'reply__hint' });
+  const button = h('button', { type: 'button', class: 'reply__button' }, label, hint);
+  button.addEventListener('click', onReply);
+  return {
+    root: h('div', { class: 'reply', hidden: true }, button),
+    configure(l: Language) {
+      label.textContent = l.ui.reply;
+      hint.textContent = l.ui.turnPhone;
+    },
+  };
+}
