@@ -1,0 +1,27 @@
+{
+  "name": "nunchi",
+  "version": "0.1.0",
+  "description": "Context-aware live text translator for face-to-face conversations on one shared phone.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "test:live": "NUNCHI_LIVE=1 vitest run src/live.smoke.test.ts"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.12",
+    "jsdom": "^29.1.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
