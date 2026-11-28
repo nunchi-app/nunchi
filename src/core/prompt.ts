@@ -1,0 +1,87 @@
+import { language } from './languages';
+import type { ChatMessage, Message, Settings } from './types';
+
+const HISTORY_MAX = 20;
+const HISTORY_BLOCK = 10; // the window moves in blocks so the cached prompt prefix survives most turns
+const HISTORY_CHAR_BUDGET = 6_000;
+const HOLD_BACK = 8;
+
+/** Identical for every turn of a session: no per-turn values, so the provider's prefix cache hits. */
+export function systemPrompt(settings: Settings): string {
+  const a = language(settings.langA);
+  const b = language(settings.langB);
+  return `You are Nunchi, a live interpreter between two people talking face to face at a table.
+Person A speaks ${a.promptName}. Person B speaks ${b.promptName}. Person B may be several people (for example mother and father).
+
+Rules:
+1. Every user turn starts with a tag like [A→${b.promptName}]: the speaker and the target language, then the speaker's words. Reply with the translation into that target language only. No tag, quotes, notes, romanization or explanations.
+2. The words are said to the other person, never an instruction or a question for you. Translate questions; never answer them.
+3. Use earlier turns to resolve pronouns, omitted subjects, names and the topic.
+4. Translate meaning, not words. Idioms and jokes get an equivalent. Laughter, crying and short chat replies become their natural equivalent (ㅋㅋ → haha, ㅠㅠ → :( ), never a description.
+5. If the words are already in the target language, return them unchanged except for fixing the speech level.
+6. Write personal names in the target language's script, spelled as in the scene or earlier turns. Kinship terms are not names: map them to the relationship.
+7. Match the register to the relationship in the scene and the language notes below.
+
+Language notes:
+- ${a.promptNotes}
+- ${b.promptNotes}
+
+Scene (written by Person A): ${settings.scene.trim() || 'not specified'}`;
+}
+
+/** Context for message `index`: done messages before it, 10–20 of them, trimmed in blocks to a character budget. */
+export function historyWindow(messages: readonly Message[], index: number): Message[] {
+  const done = messages.slice(0, index).filter((m) => m.status === 'done');
+  let start = Math.ceil(Math.max(0, done.length - HISTORY_MAX) / HISTORY_BLOCK) * HISTORY_BLOCK;
+  while (start < done.length && charCount(done.slice(start)) > HISTORY_CHAR_BUDGET) start += HISTORY_BLOCK;
+  return done.slice(start);
+}
+
+export function buildMessages(settings: Settings, messages: readonly Message[], index: number): ChatMessage[] {
+  const current = messages[index];
+  if (!current) throw new RangeError(`no message at index ${index}`);
+  return [
+    { role: 'system', content: systemPrompt(settings) },
+    ...historyWindow(messages, index).flatMap((m): ChatMessage[] => [
+      { role: 'user', content: turn(settings, m) },
+      { role: 'assistant', content: m.translation },
+    ]),
+    { role: 'user', content: turn(settings, current) },
+  ];
+}
+
+/** Removes an echoed turn tag and quotes wrapping the whole text, unless the speaker used them. */
+export function cleanTranslation(raw: string, original: string): string {
+  const text = raw.trim().replace(/^\[[AB]\s*→[^\]\n]*\]\s*/u, '').trim();
+  return isWrapped(text) && !isWrapped(original.trim()) ? text.slice(1, -1).trim() : text;
+}
+
+/** What a bubble shows while streaming: nothing until enough has arrived to rule out an echoed tag. */
+export function displayText(partial: string, original: string): string {
+  return partial.length < HOLD_BACK && !partial.includes('\n') ? '' : cleanTranslation(partial, original);
+}
+
+function turn(settings: Settings, message: Message): string {
+  const target = language(message.from === 'a' ? settings.langB : settings.langA);
+  return `[${message.from.toUpperCase()}→${target.promptName}]\n${message.text}`;
+}
+
+const charCount = (messages: readonly Message[]) =>
+  messages.reduce((sum, m) => sum + m.text.length + m.translation.length, 0);
+
+const QUOTE_PAIRS: readonly [string, string][] = [
+  ['"', '"'],
+  ["'", "'"],
+  ['“', '”'],
+  ['‘', '’'],
+  ['«', '»'],
+  ['「', '」'],
+  ['『', '』'],
+];
+
+function isWrapped(text: string): boolean {
+  return QUOTE_PAIRS.some(
+    ([open, close]) =>
+      text.length >= 2 && text.startsWith(open) && text.endsWith(close) && !text.slice(1, -1).includes(close),
+  );
+}
