@@ -33,7 +33,11 @@ answers your questions instead of passing them on.
 - **Private by design.** There is no server, no account and no analytics. Your API key
   stays on your phone.
 
-v1 is text only, with English, Turkish and Korean UI. Voice and two-phone mode are on the [roadmap](#roadmap).
+- **Listen mode (new).** Leave the phone on the table and tap the microphone: everyone's speech
+  is captioned live with the speaker's name, and your own English or Turkish speech appears in
+  Korean on the family's half. See [Listen mode](#listen-mode).
+
+UI in English, Turkish and Korean. Two-phone mode and spoken output are on the [roadmap](#roadmap).
 
 ## Use it
 
@@ -50,6 +54,36 @@ v1 is text only, with English, Turkish and Korean UI. Voice and two-phone mode a
   Keyboard → Keyboards*. Android: *Gboard → Languages*.
 - The keyboard's **dictation mic** works as voice input until voice lands in Nunchi.
 - Text too small for someone across the table? Settings → Text size.
+
+## Listen mode
+
+Listen mode turns the phone into a captioner for the whole table, like captioning glasses. It
+needs a speech engine; the default is **[nunchi-ears](https://github.com/nunchi-app/nunchi-ears)**,
+a small open-source server you run on your own Mac (Apple Silicon). It uses Whisper large-v3-turbo
+for speech, finds out who is speaking, and tells Korean from English or Turkish on every sentence.
+There is no paid speech API, and audio never leaves your Mac.
+
+1. On the Mac: install [nunchi-ears](https://github.com/nunchi-app/nunchi-ears) and
+   `brew install cloudflared`, then run `nunchi-ears`. It starts a free Cloudflare tunnel and prints
+   a QR code.
+2. On the phone: scan the QR code. Settings opens with the address and token filled in. Check the
+   address and press **Save**. Nothing changes until you do.
+3. Tap the microphone on the line between the halves. Your half shows "Listening"; the family's half
+   shows 듣고 있어요, so they know.
+
+What you see:
+- Korean speech appears on your half as it is spoken, labelled "Speaker 2". About two seconds after
+  the sentence ends, DeepSeek's translation replaces it, with the Korean underneath.
+- Tap a speaker's label to name them ("Baba"). The name is used in translations too.
+- Your own English or Turkish speech goes to the family's half in Korean.
+
+Measured on an M3 MacBook through the Cloudflare tunnel (spoken test clip, two Korean voices and
+one English): end of speech to translation p50 ≈ 2.5 s, p95 ≈ 2.8 s. A busy Mac is slower.
+
+Known limits (being worked on): unusual names are misheard (네즈미 as 레즈미); a sentence with a
+long pause can arrive in two parts; someone who only says short sentences stays unlabelled until a
+longer one; one person can occasionally get two labels (give both the same name). iOS stops the
+microphone when the screen locks: Nunchi keeps the screen on and pauses if it is interrupted.
 
 ## Privacy and security
 
@@ -119,7 +153,8 @@ cache warm.
 
 ## Roadmap
 
-- Voice in and out
+- Listen mode: Soniox as a hosted engine (for people without a Mac), and a phone-only engine
+- Spoken output to earbuds, in your own voice
 - Two-phone mode (each person on their own phone)
 - More UI languages (contributions welcome)
 
