@@ -77,8 +77,8 @@ only the pane at the physical bottom ever has a text box.
 - **First run**: no key → settings dialog opens.
 - **Send**: the message is stored as `pending` and enqueued. The sender's pane
   shows it at once; the receiver's pane shows "translating…" in its language,
-  then streams the translation (the first 8 characters are held back so an
-  echoed tag or quote never flashes).
+  then streams the translation (an unfinished echoed `[A→…` tag and a stray
+  opening quote are held back, so neither ever flashes).
 - **Errors are routed to who can act** (Appendix B):
   - Side A always sees the specific cause; for `auth`, `balance`, `config` it
     also gets an "Settings" button.
@@ -100,8 +100,10 @@ Actions: Save, Clear conversation. Note: "Your key stays on this device and is
 sent only to the base URL above."
 
 Validation: base URL parsed with `new URL`, protocol `https:`, no credentials,
-query or hash; trailing slashes removed. If the base URL origin changes, the key
-must be re-entered (it is never silently sent to a new host).
+query or hash; trailing slashes removed. Changing the base URL origin empties the
+key field, so the old key is never sent to a new host; the old key with text
+appended is rejected. Keys must be printable ASCII (no spaces, Hangul or
+invisible characters). The dialog focuses a text field only when no key is set.
 
 ## 3. Architecture
 
@@ -199,8 +201,9 @@ Language notes (from `languages.ts`):
   and honorific words (드시다, 계시다, 주무시다, 말씀, 연세, 댁) and humble forms
   for the speaker (저/제가, 드리다, 여쭤보다); 합쇼체 only in set phrases
   (감사합니다, 잘 먹겠습니다). Address a partner's parents as 어머님/아버님, or
-  두 분 for both. Never render "you" as 당신, 너, 그쪽 or 자기; omit the subject
-  as natural Korean does.
+  두 분 for both. The speaker's own family is humble: 저희 어머니/아버지 (never
+  어머님/아버님 for them). Never render "you" as 당신, 너, 그쪽 or 자기; omit the
+  subject as natural Korean does.
 - **Turkish**: mirror the speaker's level for "you": 반말 or casual → sen,
   존댓말 or formal → siz. Toward elders default to siz.
 - **English**: natural spoken English; keep warmth and politeness markers.
@@ -226,8 +229,8 @@ characters, `start` advances by 10.
   The timer aborts the request with a private reason, so a timeout is reported
   while a user abort (Clear) stays silent.
 - On error, partial text is discarded; the bubble shows the error.
-- On settle, `cleanTranslation` strips an echoed `[X→…]` tag, `<<<`/`>>>`, and
-  wrapping quotes the original did not have, then trims. Empty → `empty`.
+- On settle, `cleanTranslation` strips an echoed `[X→…]` tag and wrapping
+  quotes the original did not have, then trims. Empty → `empty`.
 
 ### 4.5 HTTP status mapping
 
@@ -282,6 +285,8 @@ provider's `error.message` (first 120 characters) as `detail`.
   tired?" → Korean ending in 요/니다/니까/세요, no 당신; (2) "What time is it?" →
   a question, no digits; (3) history "제 남동생 민준이는 서울에 살아요." then
   "의사예요." → English containing "He" or "Min-jun".
+- Mutation testing (mutator): every function's mutants run against the suite.
+  Vite keeps symlinks (`preserveSymlinks`) so the overlay tests the mutant.
 - Manual: 375×812 light/dark, swap flow, keyboard open on each side (real iPhone
   home-screen install and Android Chrome before release), Add to Home Screen.
 
@@ -328,4 +333,5 @@ comprehension, Korean interpreter + prompt engineer).
 | 8-language table, `targetLang`, mid-conversation language change | Ship en/tr/ko; language change clears the conversation; no `targetLang` |
 | SVG-only icons; untestable claims | PNG icons; latency metric and machine-checked smoke tests |
 | Phone auto-locks mid-stream | Wake Lock while visible |
+| Code review (4 lenses + verifiers): key appended on host change, timeout masking HTTP errors, hold-back shorter than tags, aria-live churn, contrast, scroll on resize, test gaps | Fixed in `fix(core)`, `fix(ui)`, `test:` commits; see git log |
 | Korean line breaks, fixed text size | `keep-all`, text-size setting |
