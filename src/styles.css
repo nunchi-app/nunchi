@@ -610,6 +610,7 @@ textarea {
 .settings__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
   padding-top: 0.25rem;
 }
@@ -623,7 +624,8 @@ textarea {
 }
 
 .settings__clear {
-  margin-inline-end: auto;
+  flex-basis: 100%; /* its own row: a destructive action never sits next to Save */
+  text-align: start;
   border: 0;
   background: transparent;
   color: var(--danger);
