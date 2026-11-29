@@ -42,7 +42,7 @@ v1 is text only, with English, Turkish and Korean UI. Voice and two-phone mode a
 2. Paste an API key. [DeepSeek](https://platform.deepseek.com/api_keys) is the default.
    Any OpenAI-compatible API works; see Settings → Advanced.
 3. Choose **your language** and **their language**, and write a one-line **scene**.
-   Example: "Dinner with my partner's parents. Names: Emre = 엠레".
+   Example: "Dinner with my partner's parents. Names: Necmi = 네즈미".
 4. Put the phone on the table and start typing.
 
 **Tips**

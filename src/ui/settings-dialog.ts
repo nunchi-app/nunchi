@@ -19,7 +19,7 @@ export interface SettingsDialog {
 
 const KEY_URL = 'https://platform.deepseek.com/api_keys';
 const SCENE_PLACEHOLDER =
-  "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Emre = 엠레";
+  "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Necmi = 네즈미";
 
 export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
   const f = createFields();
