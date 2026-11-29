@@ -70,6 +70,8 @@ export function validateSettings(prev: Settings, next: Settings, keyReentered = 
   return earsError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
 }
 
+export const isEarsToken = (token: string): boolean => EARS_TOKEN.test(token);
+
 function earsError(next: Settings): SettingsError | null {
   if (next.engine !== 'ears') return null;
   if (!validateWsUrl(next.earsUrl)) return { field: 'earsUrl', message: 'Use the wss:// address nunchi-ears printed.' };
