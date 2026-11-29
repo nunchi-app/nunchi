@@ -112,7 +112,8 @@ for voice is the agreed fallback.
 
 Client → server
 - `{"type":"hello","token":"…","sampleRate":48000,"languages":["ko","en"],"maxSpeakers":5}`
-  (`sampleRate` = the AudioContext's native rate)
+  (`sampleRate` = the AudioContext's native rate; `languages[0]` is the family's language, the
+  rest are the owner's)
 - Binary frames: Int16 little-endian mono at that rate, 40–100 ms each, at most 64 KB.
 - `{"type":"ping","t":…}` every 15 s; `{"type":"bye"}` to finish.
 
