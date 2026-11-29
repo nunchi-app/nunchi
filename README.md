@@ -1,6 +1,7 @@
 # Nunchi · 눈치
 
 **A live, context-aware translator for face-to-face conversations on one shared phone.**
+Try it: **https://nunchi-app.github.io/nunchi/**
 
 *Nunchi* (눈치) is the Korean art of sensing the room: reading context, mood and what is
 left unsaid. Nunchi puts one phone flat on the table between two people who don't share
@@ -36,8 +37,8 @@ v1 is text only, with English, Turkish and Korean UI. Voice and two-phone mode a
 
 ## Use it
 
-1. Open the app in your phone's browser. Optionally add it to your home screen with
-   *Share → Add to Home Screen*.
+1. Open **https://nunchi-app.github.io/nunchi/** in your phone's browser. Optionally add
+   it to your home screen with *Share → Add to Home Screen*.
 2. Paste an API key. [DeepSeek](https://platform.deepseek.com/api_keys) is the default.
    Any OpenAI-compatible API works; see Settings → Advanced.
 3. Choose **your language** and **their language**, and write a one-line **scene**.
@@ -57,6 +58,7 @@ v1 is text only, with English, Turkish and Korean UI. Voice and two-phone mode a
 - If you change the API host, you have to enter a key again. The old key is never sent to a new host.
 - The production build ships a strict Content Security Policy. All text is rendered as
   plain text, never as HTML.
+- The official build is served from `nunchi-app.github.io`, an origin that hosts nothing else.
 - **If you deploy your own copy:** `localStorage` is shared by everything on the same
   origin. On `https://<you>.github.io/nunchi/`, every other GitHub Pages site under
   `<you>.github.io` could read a stored key. Deploy where the origin hosts nothing else:
