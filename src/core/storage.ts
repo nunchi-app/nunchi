@@ -1,11 +1,21 @@
 import { LANGUAGES } from './languages';
+import { cleanSpeakerName, type SpeakerNames } from './speakers';
 import { ERROR_KINDS, TEXT_SCALES, type ErrorKind, type Message, type Settings, type SideId, type TextScale } from './types';
 
 const SETTINGS_KEY = 'nunchi.settings.v1';
 const CONVERSATION_KEY = 'nunchi.conversation.v1';
+const SPEAKERS_KEY = 'nunchi.speakers.v1';
+const TABLE_MIN = 2;
+const TABLE_MAX = 12;
+const EARS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const SCENE_MAX = 1_000;
 
 export const DEFAULT_SETTINGS: Settings = {
+  engine: 'off',
+  earsUrl: '',
+  earsToken: '',
+  speaks: ['en'],
+  tableSize: 5,
   apiKey: '',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
@@ -27,8 +37,19 @@ export function validateBaseUrl(raw: string): string | null {
   }
 }
 
+/** Normalized wss:// address (the PWA is https, so plain ws:// would be blocked); null if unacceptable. */
+export function validateWsUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol !== 'wss:' || url.username || url.password || url.search || url.hash) return null;
+    return url.origin.replace(/^https:/, 'wss:') + url.pathname.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
 export interface SettingsError {
-  field: 'baseUrl' | 'langB' | 'apiKey';
+  field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken';
   message: string;
 }
 
@@ -46,7 +67,14 @@ export function validateSettings(prev: Settings, next: Settings, keyReentered = 
   if (!SENDABLE_KEY.test(next.apiKey)) {
     return { field: 'apiKey', message: 'Paste the key again: it contains spaces, non-Latin letters or invisible characters.' };
   }
-  return movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null;
+  return earsError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
+}
+
+function earsError(next: Settings): SettingsError | null {
+  if (next.engine !== 'ears') return null;
+  if (!validateWsUrl(next.earsUrl)) return { field: 'earsUrl', message: 'Use the wss:// address nunchi-ears printed.' };
+  if (!EARS_TOKEN.test(next.earsToken)) return { field: 'earsToken', message: 'Paste the token nunchi-ears printed.' };
+  return null;
 }
 
 const movedHost = (prev: Settings, baseUrl: string) => new URL(baseUrl).origin !== new URL(prev.baseUrl).origin;
@@ -80,6 +108,17 @@ export function saveConversation(messages: readonly Message[], storage: Storage 
   return write(storage, CONVERSATION_KEY, messages);
 }
 
+export function loadSpeakerNames(storage: Storage = localStorage): SpeakerNames {
+  const entries = Object.entries(asRecord(read(storage, SPEAKERS_KEY)));
+  return Object.fromEntries(
+    entries.flatMap(([key, name]) => (typeof name === 'string' && cleanSpeakerName(name) ? [[key, cleanSpeakerName(name)]] : [])),
+  );
+}
+
+export function saveSpeakerNames(names: SpeakerNames, storage: Storage = localStorage): boolean {
+  return write(storage, SPEAKERS_KEY, names);
+}
+
 function read(storage: Storage, key: string): unknown {
   try {
     return JSON.parse(storage.getItem(key) ?? 'null');
@@ -105,20 +144,48 @@ const isLang = (value: unknown): value is string => LANGUAGES.some((l) => l.code
 function sanitizeSettings(value: unknown): Settings {
   const raw = asRecord(value);
   const d = DEFAULT_SETTINGS;
-  const langA = isLang(raw.langA) ? raw.langA : d.langA;
-  const langB = isLang(raw.langB) ? raw.langB : d.langB;
-  const sameLanguage = langA === langB;
+  const { langA, langB } = sanitizeLanguages(raw);
   return {
+    ...sanitizeListening(raw, langA, langB),
     apiKey: str(raw.apiKey, d.apiKey),
     baseUrl: validateBaseUrl(str(raw.baseUrl, '')) ?? d.baseUrl,
     model: str(raw.model, '').trim() || d.model,
-    langA: sameLanguage ? d.langA : langA,
-    langB: sameLanguage ? d.langB : langB,
+    langA,
+    langB,
     scene: str(raw.scene, d.scene).slice(0, SCENE_MAX),
     flipTop: typeof raw.flipTop === 'boolean' ? raw.flipTop : d.flipTop,
     textScale: TEXT_SCALES.includes(raw.textScale as TextScale) ? (raw.textScale as TextScale) : d.textScale,
   };
 }
+
+/** Both languages, reset to the defaults together when invalid or equal. */
+function sanitizeLanguages(raw: Raw): { langA: string; langB: string } {
+  const d = DEFAULT_SETTINGS;
+  const langA = isLang(raw.langA) ? raw.langA : d.langA;
+  const langB = isLang(raw.langB) ? raw.langB : d.langB;
+  return langA === langB ? { langA: d.langA, langB: d.langB } : { langA, langB };
+}
+
+function sanitizeListening(raw: Raw, langA: string, langB: string) {
+  const d = DEFAULT_SETTINGS;
+  return {
+    engine: raw.engine === 'ears' ? ('ears' as const) : d.engine,
+    earsUrl: validateWsUrl(str(raw.earsUrl, '')) ?? d.earsUrl,
+    earsToken: EARS_TOKEN.test(str(raw.earsToken, '')) ? str(raw.earsToken, '') : d.earsToken,
+    speaks: sanitizeSpeaks(raw.speaks, langA, langB),
+    tableSize: sanitizeTableSize(raw.tableSize),
+  };
+}
+
+function sanitizeSpeaks(value: unknown, langA: string, langB: string): string[] {
+  const speaks = Array.isArray(value) ? value.filter((l): l is string => isLang(l) && l !== langB) : [];
+  return speaks.length > 0 ? speaks : [langA];
+}
+
+const sanitizeTableSize = (value: unknown): number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= TABLE_MIN && value <= TABLE_MAX
+    ? value
+    : DEFAULT_SETTINGS.tableSize;
 
 interface RawMessage {
   id: string;
@@ -135,15 +202,21 @@ function sanitizeMessage(value: unknown): Message | null {
   if (!isRawMessage(raw)) return null;
   const base = { id: raw.id, from: raw.from, text: raw.text };
   // A message still pending when the page went away never finished: offer a retry instead.
-  if (raw.status === 'pending') return { ...base, translation: '', status: 'error', error: 'interrupted' };
+  if (raw.status === 'pending') return { ...base, ...voiceFields(raw), translation: '', status: 'error', error: 'interrupted' };
   return {
     ...base,
     translation: str(raw.translation, ''),
     status: raw.status,
     ...(raw.error !== undefined && { error: raw.error }),
     ...(typeof raw.detail === 'string' && { detail: raw.detail }),
+    ...voiceFields(raw),
   };
 }
+
+const voiceFields = (raw: Raw) => ({
+  ...(typeof raw.speaker === 'string' && raw.speaker.length <= 120 && { speaker: raw.speaker }),
+  ...(typeof raw.lang === 'string' && /^[a-z]{2,3}$/.test(raw.lang) && { lang: raw.lang }),
+});
 
 const STATUSES: readonly unknown[] = ['pending', 'done', 'error'];
 const hasIdentity = (raw: Raw) =>

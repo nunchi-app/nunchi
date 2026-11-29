@@ -24,12 +24,24 @@ export interface Message {
   readonly status: 'pending' | 'done' | 'error';
   readonly error?: ErrorKind;
   readonly detail?: string;
+  /** Voice turns: engine speaker key (`session:label`) and the language that was spoken. */
+  readonly speaker?: string;
+  readonly lang?: string;
 }
 
 export const TEXT_SCALES = [1, 1.25, 1.5] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 
+export type ListenEngineKind = 'off' | 'ears';
+
 export interface Settings {
+  readonly engine: ListenEngineKind;
+  readonly earsUrl: string;
+  readonly earsToken: string;
+  /** Languages the owner speaks aloud; the first is their main one. */
+  readonly speaks: readonly string[];
+  /** Upper bound for speaker labels the engine may create. */
+  readonly tableSize: number;
   readonly apiKey: string;
   readonly baseUrl: string;
   readonly model: string;

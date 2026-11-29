@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   loadConversation,
+  loadSpeakerNames,
+  saveSpeakerNames,
+  validateWsUrl,
   loadSettings,
   saveConversation,
   saveSettings,
@@ -78,6 +81,11 @@ describe('loadSettings / saveSettings', () => {
       scene: 'dinner',
       flipTop: false,
       textScale: 1.25,
+      engine: 'ears',
+      earsUrl: 'wss://abc.trycloudflare.com',
+      earsToken: 'Tok_en-123',
+      speaks: ['tr', 'ko'],
+      tableSize: 7,
     };
     expect(saveSettings(settings, storage)).toBe(true);
     expect(loadSettings(storage)).toEqual(settings);
@@ -108,6 +116,29 @@ describe('loadSettings / saveSettings', () => {
     });
   });
 
+  it('keeps listening settings only when valid', () => {
+    const raw = {
+      ...DEFAULT_SETTINGS,
+      engine: 'cloud',
+      earsUrl: 'ws://192.168.1.5:8765',
+      earsToken: 'bad token!',
+      speaks: ['xx', 'ko', 'en'],
+      tableSize: 99,
+    };
+    expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(raw) }))).toMatchObject({
+      engine: 'off',
+      earsUrl: '',
+      earsToken: '',
+      speaks: ['en'],
+      tableSize: 5,
+    });
+  });
+
+  it('falls back to the reading language when the owner lists no spoken language', () => {
+    const raw = { ...DEFAULT_SETTINGS, langA: 'tr', speaks: [] };
+    expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(raw) })).speaks).toEqual(['tr']);
+  });
+
   it('resets both languages when they are the same', () => {
     const raw = { ...DEFAULT_SETTINGS, langA: 'ko', langB: 'ko' };
     const loaded = loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(raw) }));
@@ -129,6 +160,13 @@ describe('loadConversation / saveConversation', () => {
     expect(loadConversation(storage)).toEqual([done, failed]);
   });
 
+  it('keeps the speaker and spoken language of voice messages', () => {
+    const storage = memoryStorage();
+    const voice: Message = { ...done, speaker: 'abc:2', lang: 'ko' };
+    saveConversation([voice], storage);
+    expect(loadConversation(storage)).toEqual([voice]);
+  });
+
   it('turns messages that were still pending into interrupted errors', () => {
     const storage = memoryStorage();
     saveConversation([{ ...done, status: 'pending', translation: '안녕' }], storage);
@@ -141,6 +179,29 @@ describe('loadConversation / saveConversation', () => {
     expect(loadConversation(memoryStorage({ [CONVERSATION_KEY]: '{"not":"a list"}' }))).toEqual([]);
     expect(loadConversation(throwingStorage())).toEqual([]);
     expect(saveConversation([done], throwingStorage())).toBe(false);
+  });
+});
+
+describe('validateWsUrl', () => {
+  it.each([
+    ['wss://abc.trycloudflare.com', 'wss://abc.trycloudflare.com'],
+    [' wss://mac.tail1234.ts.net/ears/ ', 'wss://mac.tail1234.ts.net/ears'],
+  ])('accepts %s', (raw, expected) => expect(validateWsUrl(raw)).toBe(expected));
+
+  it.each(['ws://abc.trycloudflare.com', 'https://abc.trycloudflare.com', 'wss://u:p@x.com', 'wss://x.com/?t=1', 'wss://x.com/#a', 'nope'])(
+    'rejects %s',
+    (raw) => expect(validateWsUrl(raw)).toBeNull(),
+  );
+});
+
+describe('speaker names', () => {
+  it('round-trips names and drops anything that is not a string', () => {
+    const storage = memoryStorage();
+    saveSpeakerNames({ 'abc:1': 'Baba' }, storage);
+    expect(loadSpeakerNames(storage)).toEqual({ 'abc:1': 'Baba' });
+    const dirty = memoryStorage({ 'nunchi.speakers.v1': JSON.stringify({ 'a:1': 'An[ne]', 'a:2': 3 }) });
+    expect(loadSpeakerNames(dirty)).toEqual({ 'a:1': 'Anne' });
+    expect(loadSpeakerNames(throwingStorage())).toEqual({});
   });
 });
 
@@ -177,6 +238,14 @@ describe('validateSettings', () => {
 
   it.each(['sk-ab\u200bc', 'sk-한글', 'sk ab'])('rejects a key with characters HTTP headers cannot carry: %j', (apiKey) => {
     expect(validateSettings(prev, { ...prev, apiKey })?.field).toBe('apiKey');
+  });
+
+  it('requires a wss:// address and a token when listening uses nunchi-ears', () => {
+    const ears = { ...prev, engine: 'ears' as const, earsUrl: 'wss://abc.trycloudflare.com', earsToken: 't0k' };
+    expect(validateSettings(prev, ears)).toBeNull();
+    expect(validateSettings(prev, { ...ears, earsUrl: 'ws://192.168.1.5' })?.field).toBe('earsUrl');
+    expect(validateSettings(prev, { ...ears, earsToken: '' })?.field).toBe('earsToken');
+    expect(validateSettings(prev, { ...ears, engine: 'off', earsUrl: '', earsToken: '' })).toBeNull();
   });
 
   it('does not ask for a key when none was saved before', () => {

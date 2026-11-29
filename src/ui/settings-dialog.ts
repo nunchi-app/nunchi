@@ -44,7 +44,7 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const result = handlers.onSave(f.read(), keyReentered);
+    const result = handlers.onSave(f.read(saved), keyReentered);
     if (result === null) dialog.close();
     else if (result !== 'cancelled') showError(result);
   });
@@ -60,14 +60,7 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
     dialog.close();
   });
 
-  const showError = (err: SettingsError) => {
-    error.textContent = err.message;
-    if (err.field === 'baseUrl') f.advanced.open = true;
-    if (err.field === 'apiKey') {
-      f.inputs.apiKey.value = ''; // a paste must replace a rejected key, never append to it
-    }
-    f.inputs[err.field].focus();
-  };
+  const showError = (err: SettingsError) => showFieldError(err, f, error);
 
   return {
     root: dialog,
@@ -75,9 +68,7 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
       saved = settings;
       keyReentered = false;
       f.fill(settings);
-      // Focus a text field only when the key is missing: otherwise the keyboard would cover the dialog.
-      setAttrs(f.inputs.apiKey, { autofocus: !settings.apiKey });
-      setAttrs(title, { autofocus: Boolean(settings.apiKey) });
+      chooseInitialFocus(settings, f.inputs.apiKey, title);
       error.textContent = '';
       notice.textContent = message ?? '';
       notice.hidden = !message;
@@ -135,8 +126,10 @@ function createFields() {
       baseUrl.value = s.baseUrl;
       model.value = s.model;
     },
-    read(): Settings {
+    /** Fields this form does not show are carried over from `saved` unchanged. */
+    read(saved: Settings): Settings {
       return {
+        ...saved,
         apiKey: apiKey.value.trim(),
         baseUrl: baseUrl.value.trim(),
         model: model.value.trim() || DEFAULT_SETTINGS.model,
@@ -148,6 +141,21 @@ function createFields() {
       };
     },
   };
+}
+
+type Fields = ReturnType<typeof createFields>;
+
+function showFieldError(err: SettingsError, f: Fields, errorEl: HTMLElement): void {
+  errorEl.textContent = err.message;
+  if (err.field === 'baseUrl') f.advanced.open = true;
+  if (err.field === 'apiKey') f.inputs.apiKey.value = ''; // a paste must replace a rejected key, never append to it
+  f.inputs[err.field as keyof Fields['inputs']]?.focus();
+}
+
+/** Focus a text field only when the key is missing: otherwise the phone keyboard would cover the dialog. */
+function chooseInitialFocus(settings: Settings, apiKey: HTMLElement, title: HTMLElement): void {
+  setAttrs(apiKey, { autofocus: !settings.apiKey });
+  setAttrs(title, { autofocus: Boolean(settings.apiKey) });
 }
 
 /** The saved key belongs to the saved host: a new host empties the field instead of carrying the key over. */

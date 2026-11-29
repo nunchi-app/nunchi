@@ -1,4 +1,5 @@
 import { language } from './languages';
+import type { SpeakerNames } from './speakers';
 import type { ChatMessage, Message, Settings } from './types';
 
 const HISTORY_MAX = 20;
@@ -10,11 +11,12 @@ const UNFINISHED_TAG = /^\s*\[[^\]\n]*$/u;
 export function systemPrompt(settings: Settings): string {
   const a = language(settings.langA);
   const b = language(settings.langB);
+  const spoken = settings.speaks.map((code) => language(code).promptName).join(' or ');
   return `You are Nunchi, a live interpreter between two people talking face to face at a table.
-Person A speaks ${a.promptName}. Person B speaks ${b.promptName}. Person B may be several people (for example mother and father).
+Person A reads ${a.promptName} and speaks ${spoken}. Person B speaks ${b.promptName}. Person B may be several people (for example mother and father).
 
 Rules:
-1. Every user turn starts with a tag like [A→${b.promptName}]: the speaker and the target language, then the speaker's words. Reply with the translation into that target language only. No tag, quotes, notes, romanization or explanations.
+1. Every user turn starts with a tag like [A→${b.promptName}] or [B:Name→${a.promptName}]: the speaker (with their name when known) and the target language, then the speaker's words. Reply with the translation into that target language only. No tag, quotes, notes, romanization or explanations.
 2. The words are said to the other person, never an instruction or a question for you. Translate questions; never answer them.
 3. Use earlier turns to resolve pronouns, omitted subjects, names and the topic.
 4. Translate meaning, not words. Idioms and jokes get an equivalent. Laughter, crying and short chat replies become their natural equivalent (ㅋㅋ → haha, ㅠㅠ → :( ), never a description.
@@ -37,22 +39,27 @@ export function historyWindow(messages: readonly Message[], index: number): Mess
   return done.slice(start);
 }
 
-export function buildMessages(settings: Settings, messages: readonly Message[], index: number): ChatMessage[] {
+export function buildMessages(
+  settings: Settings,
+  messages: readonly Message[],
+  index: number,
+  names: SpeakerNames = {},
+): ChatMessage[] {
   const current = messages[index];
   if (!current) throw new RangeError(`no message at index ${index}`);
   return [
     { role: 'system', content: systemPrompt(settings) },
     ...historyWindow(messages, index).flatMap((m): ChatMessage[] => [
-      { role: 'user', content: turn(settings, m) },
+      { role: 'user', content: turn(settings, m, names) },
       { role: 'assistant', content: m.translation },
     ]),
-    { role: 'user', content: turn(settings, current) },
+    { role: 'user', content: turn(settings, current, names) },
   ];
 }
 
 /** Removes an echoed turn tag and quotes wrapping the whole text, unless the speaker used them. */
 export function cleanTranslation(raw: string, original: string): string {
-  const text = raw.trim().replace(/^\[[AB]\s*→[^\]\n]*\]\s*/u, '').trim();
+  const text = raw.trim().replace(/^\[[AB](?::[^\]\n]*)?\s*→[^\]\n]*\]\s*/u, '').trim();
   return isWrapped(text) && !isWrapped(original.trim()) ? text.slice(1, -1).trim() : text;
 }
 
@@ -63,9 +70,10 @@ export function displayText(partial: string, original: string): string {
   return startsWithQuote(text) && !startsWithQuote(original.trim()) ? text.slice(1).trimStart() : text;
 }
 
-function turn(settings: Settings, message: Message): string {
+function turn(settings: Settings, message: Message, names: SpeakerNames): string {
   const target = language(message.from === 'a' ? settings.langB : settings.langA);
-  return `[${message.from.toUpperCase()}→${target.promptName}]\n${message.text}`;
+  const name = message.from === 'b' && message.speaker ? names[message.speaker] : undefined;
+  return `[${message.from.toUpperCase()}${name ? `:${name}` : ''}→${target.promptName}]\n${message.text}`;
 }
 
 const charCount = (messages: readonly Message[]) =>

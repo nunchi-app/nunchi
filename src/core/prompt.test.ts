@@ -3,6 +3,11 @@ import { buildMessages, cleanTranslation, displayText, historyWindow, systemProm
 import type { Message, Settings } from './types';
 
 const settings: Settings = {
+  engine: 'off',
+  earsUrl: '',
+  earsToken: '',
+  speaks: ['en'],
+  tableSize: 5,
   apiKey: 'k',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
@@ -26,7 +31,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => msg(i));
 describe('systemPrompt', () => {
   it('names both languages, includes both language notes and the scene as written by Person A', () => {
     const prompt = systemPrompt(settings);
-    expect(prompt).toContain('Person A speaks English. Person B speaks Korean.');
+    expect(prompt).toContain('Person A reads English and speaks English. Person B speaks Korean.');
     expect(prompt).toContain('English: natural spoken English');
     expect(prompt).toContain('어머님/아버님');
     expect(prompt).toContain("Scene (written by Person A): Dinner with my partner's parents.");
@@ -34,6 +39,12 @@ describe('systemPrompt', () => {
 
   it('says "not specified" for a blank scene', () => {
     expect(systemPrompt({ ...settings, scene: '  ' })).toContain('Scene (written by Person A): not specified');
+  });
+
+  it('says which languages the owner speaks and how named speakers are tagged', () => {
+    const prompt = systemPrompt({ ...settings, speaks: ['en', 'tr'] });
+    expect(prompt).toContain('Person A reads English and speaks English or Turkish.');
+    expect(prompt).toContain('[B:Name→English]');
   });
 
   it('forbids answering questions', () => {
@@ -89,6 +100,13 @@ describe('buildMessages', () => {
     ]);
   });
 
+  it('tags a family turn with the speaker\'s name when it has one', () => {
+    const voice = msg(1, { speaker: 's:2', status: 'pending', text: '많이 드세요' });
+    const named = buildMessages(settings, [voice], 0, { 's:2': 'Baba' }).at(-1)!;
+    expect(named.content).toBe('[B:Baba→English]\n많이 드세요');
+    expect(buildMessages(settings, [voice], 0).at(-1)!.content).toBe('[B→English]\n많이 드세요');
+  });
+
   it('targets the language of the side that did not write the message', () => {
     const last = buildMessages(settings, [msg(1, { status: 'pending' })], 0).at(-1)!;
     expect(last.content).toBe('[B→English]\ntext 1');
@@ -103,6 +121,10 @@ describe('buildMessages', () => {
 describe('cleanTranslation', () => {
   it('strips an echoed tag and surrounding whitespace', () => {
     expect(cleanTranslation('  [A→Korean]\n안녕하세요 ', 'Hello')).toBe('안녕하세요');
+  });
+
+  it('strips an echoed tag that carries a speaker name', () => {
+    expect(cleanTranslation('[B:Baba→English] Eat a lot', 'x')).toBe('Eat a lot');
   });
 
   it.each([
