@@ -1,68 +1,120 @@
+import { language } from './core/languages';
 import { buildMessages, cleanTranslation, displayText } from './core/prompt';
 import { createSerialQueue, type SerialQueue } from './core/queue';
+import { renameSpeaker, type SpeakerNames } from './core/speakers';
 import {
   DEFAULT_SETTINGS,
   loadConversation,
   loadSettings,
+  loadSpeakerNames,
   saveConversation,
   saveSettings,
+  saveSpeakerNames,
   validateBaseUrl,
   validateSettings,
+  validateWsUrl,
   type SettingsError,
 } from './core/storage';
 import { TranslateError, translateStream } from './core/translator';
 import type { ErrorKind, Message, Settings, SideId } from './core/types';
-import { h, slidersIcon } from './ui/dom';
+import { openMicrophone } from './listen/capture';
+import { ListenController, type ListenDeps } from './listen/controller';
+import { EarsEngine } from './listen/ears';
+import { parsePairingLink } from './listen/pairing';
+import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './listen/present';
+import { allowedLanguages, route } from './listen/router';
+import { coalesce, segmentToMessage } from './listen/turns';
+import type { EngineEvent, ListenState, Segment } from './listen/types';
 import { createPane, type Pane, type PaneHandlers } from './ui/pane';
+import { createSeam, type Seam } from './ui/seam';
 import { createSettingsDialog, type SettingsDialog } from './ui/settings-dialog';
 
 const FIRST_RUN = 'Welcome to Nunchi. Paste an API key to start. DeepSeek is the default; any OpenAI-compatible API works.';
 const NEED_KEY = 'Add an API key to start translating.';
 const LANGUAGE_CHANGE = 'Changing languages starts a new conversation. Continue?';
+const CHOOSE_ENGINE = 'Choose a listening engine under Listening to use the microphone.';
+const pairNotice = (url: string) => `Use nunchi-ears at ${new URL(url).host} for listening? Check the address, then press Save.`;
 
-export function mountApp(root: HTMLElement, storage: Storage = localStorage): void {
-  new NunchiApp(root, storage).mount();
+/** Seams for tests and other engines; the defaults open the real microphone and nunchi-ears. */
+export type ListenHooks = Partial<Pick<ListenDeps, 'openInput' | 'createEngine'>>;
+
+export function mountApp(root: HTMLElement, storage: Storage = localStorage, hooks: ListenHooks = {}): void {
+  new NunchiApp(root, storage, hooks).mount();
 }
 
 class NunchiApp {
   private settings: Settings;
   private messages: readonly Message[];
+  private names: SpeakerNames;
   private writer: SideId = 'a';
   private readonly streaming = new Map<string, string>();
+  private readonly live = new Map<string, Segment>();
   private readonly panes: Record<SideId, Pane>;
+  private readonly seam: Seam;
   private readonly dialog: SettingsDialog;
   private readonly queue: SerialQueue;
+  private readonly listen: ListenController;
 
   constructor(
     private readonly root: HTMLElement,
     private readonly storage: Storage,
+    hooks: ListenHooks,
   ) {
     this.settings = loadSettings(storage);
     this.messages = loadConversation(storage);
+    this.names = loadSpeakerNames(storage);
     const handlers: PaneHandlers = {
       onSend: (side, text) => this.send(side, text),
       onReply: (side) => this.reply(side),
       onRetry: (id) => this.retry(id),
       onOpenSettings: () => this.openSettings(),
     };
-    this.panes = { a: createPane('a', handlers), b: createPane('b', handlers) };
+    const speakers = { label: (key: string) => this.speakerLabel(key), onRename: (key: string) => this.rename(key) };
+    this.panes = { a: createPane('a', handlers, speakers), b: createPane('b', handlers) };
+    this.seam = createSeam({ onListen: () => this.toggleListen(), onSettings: () => this.openSettings() });
     this.dialog = createSettingsDialog({
       onSave: (next, keyReentered) => this.save(next, keyReentered),
       onClear: () => this.clear(),
     });
     this.queue = createSerialQueue((id, signal) => this.translate(id, signal));
+    this.listen = new ListenController(
+      {
+        openInput: hooks.openInput ?? (() => openMicrophone()),
+        createEngine: hooks.createEngine ?? (() => new EarsEngine(this.settings.earsUrl, this.settings.earsToken)),
+        options: () => ({ languages: allowedLanguages(this.settings), maxSpeakers: this.settings.tableSize }),
+      },
+      (state, detail) => this.onListenState(state, detail),
+      (event) => this.onListenEvent(event),
+    );
   }
 
   mount(): void {
     this.root.classList.add('table');
-    this.root.replaceChildren(this.panes.b.root, seam(() => this.openSettings()), this.panes.a.root);
+    this.root.replaceChildren(this.panes.b.root, this.seam.root, this.panes.a.root);
     document.body.append(this.dialog.root);
     this.applySettings();
-    if (!this.settings.apiKey) this.openSettings(FIRST_RUN);
+    this.onListenState('off');
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.listen.pause('hidden');
+    });
+    if (!this.importPairing() && !this.settings.apiKey) this.openSettings(FIRST_RUN);
+  }
+
+  /** A pairing link (QR code) only prefills Settings: the microphone never moves to a new host without Save. */
+  private importPairing(): boolean {
+    if (!location.hash.includes('ears=')) return false;
+    const link = parsePairingLink(location.hash);
+    history.replaceState(null, '', location.pathname + location.search); // the token never stays in the URL bar
+    if (!link) return false;
+    this.dialog.open(this.settings, pairNotice(link.url), { engine: 'ears', earsUrl: link.url, earsToken: link.token });
+    return true;
   }
 
   private send(from: SideId, text: string): void {
-    const message: Message = { id: newId(), from, text, translation: '', status: 'pending' };
+    this.add({ id: newId(), from, text, translation: '', status: 'pending' });
+  }
+
+  private add(message: Message): void {
     this.messages = [...this.messages, message];
     this.persist();
     this.renderMessage(message.id);
@@ -99,7 +151,7 @@ class NunchiApp {
         baseUrl: settings.baseUrl,
         apiKey: settings.apiKey,
         model: settings.model,
-        messages: buildMessages(settings, this.messages, index),
+        messages: buildMessages(settings, this.messages, index, this.names),
         signal,
         onDelta: (text) => this.showStreaming(id, displayText(text, message.text)),
       });
@@ -112,13 +164,86 @@ class NunchiApp {
     }
   }
 
+  private toggleListen(): void {
+    if (this.settings.engine === 'off') return this.openSettings(CHOOSE_ENGINE);
+    const state = this.listen.current;
+    if (state === 'off' || state === 'failed') void this.listen.start();
+    else if (state === 'paused') void this.listen.resume();
+    else this.listen.stop();
+  }
+
+  private onListenState(state: ListenState, detail?: string): void {
+    this.seam.setListen(state);
+    this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, this.settings.earsUrl));
+    this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui));
+    if (state === 'listening' || this.live.size === 0) return;
+    this.live.clear(); // open captions belong to a stream that is gone
+    this.renderLive();
+  }
+
+  private onListenEvent(event: EngineEvent): void {
+    if (event.type === 'segment') return this.onSegment(event.segment);
+    if (event.type === 'drop') {
+      this.live.delete(event.key);
+      return this.renderLive();
+    }
+    if (event.type === 'speakers') this.mergeSpeakers(event.merge);
+  }
+
+  private onSegment(segment: Segment): void {
+    if (!segment.final) {
+      this.live.set(segment.key, segment);
+      return this.renderLive();
+    }
+    this.live.delete(segment.key);
+    this.renderLive();
+    const message = segmentToMessage(segment, route(segment, this.settings.langB), newId());
+    if (message) this.addVoice(message);
+  }
+
+  /** A busy table: the same speaker's next sentence joins their message still waiting for translation. */
+  private addVoice(message: Message): void {
+    const merged = coalesce(this.messages, message, (id) => this.queue.isWaiting(id));
+    if (!merged) return this.add(message);
+    this.messages = merged;
+    this.persist();
+    this.renderMessage(merged[merged.length - 1]!.id);
+  }
+
+  /** When the engine merges two labels, a name moves to the surviving label (old messages keep theirs). */
+  private mergeSpeakers(merge: Readonly<Record<string, string>>): void {
+    const next = Object.entries(merge).reduce<SpeakerNames>(
+      (names, [from, to]) => (names[from] && !names[to] ? renameSpeaker(names, to, names[from]) : names),
+      this.names,
+    );
+    if (next === this.names) return;
+    this.names = next;
+    saveSpeakerNames(next, this.storage);
+    this.renderAll();
+  }
+
+  private rename(key: string): void {
+    const input = window.prompt(language(this.settings.langA).ui.renameSpeaker, this.names[key] ?? '');
+    if (input === null) return;
+    this.names = renameSpeaker(this.names, key, input);
+    saveSpeakerNames(this.names, this.storage);
+    this.renderAll();
+    this.renderLive();
+  }
+
+  private speakerLabel(key: string): string {
+    return speakerLabel(key, this.names, language(this.settings.langA).ui);
+  }
+
   private save(next: Settings, keyReentered: boolean): SettingsError | 'cancelled' | null {
     const error = validateSettings(this.settings, next, keyReentered);
     if (error) return error;
     const languagesChanged = next.langA !== this.settings.langA || next.langB !== this.settings.langB;
     if (languagesChanged && this.messages.length > 0 && !window.confirm(LANGUAGE_CHANGE)) return 'cancelled';
-    this.settings = { ...next, baseUrl: validateBaseUrl(next.baseUrl) ?? DEFAULT_SETTINGS.baseUrl };
+    const previous = this.settings;
+    this.settings = normalize(next);
     saveSettings(this.settings, this.storage);
+    if (listeningChanged(previous, this.settings)) this.listen.stop(); // the next tap uses the new engine settings
     if (languagesChanged) this.clear();
     this.applySettings();
     return null;
@@ -128,8 +253,12 @@ class NunchiApp {
     this.queue.clear();
     this.streaming.clear();
     this.messages = [];
+    this.names = {};
+    this.live.clear();
     this.persist();
+    saveSpeakerNames(this.names, this.storage);
     this.renderAll();
+    this.renderLive();
   }
 
   private showStreaming(id: string, text: string): void {
@@ -180,12 +309,41 @@ class NunchiApp {
     this.panes.b.update(message, this.streaming.get(id));
   }
 
+  /** Captions still being spoken show on the owner's half only (design §5). */
+  private renderLive(): void {
+    this.panes.a.renderLive(liveEntries(this.live.values(), this.settings.langB, (key) => this.speakerLabel(key)));
+    this.panes.b.renderLive([]);
+  }
+
   private persist(): void {
     saveConversation(this.messages, this.storage);
   }
 }
 
-const asPending = (m: Message): Message => ({ id: m.id, from: m.from, text: m.text, translation: '', status: 'pending' });
+const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'speaks', 'tableSize'] as const;
+const listeningChanged = (a: Settings, b: Settings) =>
+  LISTENING_FIELDS.some((field) => JSON.stringify(a[field]) !== JSON.stringify(b[field]));
+
+/** Settings as stored: normalized addresses, and spoken languages that never include the guest language. */
+function normalize(next: Settings): Settings {
+  const speaks = next.speaks.filter((code) => code !== next.langB);
+  return {
+    ...next,
+    baseUrl: validateBaseUrl(next.baseUrl) ?? DEFAULT_SETTINGS.baseUrl,
+    earsUrl: validateWsUrl(next.earsUrl) ?? '',
+    speaks: speaks.length > 0 ? speaks : [next.langA],
+  };
+}
+
+const voiceFields = (m: Message) => ({ ...(m.speaker && { speaker: m.speaker }), ...(m.lang && { lang: m.lang }) });
+const asPending = (m: Message): Message => ({
+  id: m.id,
+  from: m.from,
+  text: m.text,
+  ...voiceFields(m),
+  translation: '',
+  status: 'pending',
+});
 const asDone = (m: Message, translation: string): Message => ({ ...asPending(m), translation, status: 'done' });
 const asFailed = (m: Message, error: ErrorKind, detail?: string): Message => ({
   ...asPending(m),
@@ -199,12 +357,6 @@ const newId = (): string =>
   typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
-function seam(onSettings: () => void): HTMLElement {
-  const settings = h('button', { type: 'button', class: 'seam__settings', 'aria-label': 'Settings', title: 'Settings' }, slidersIcon());
-  settings.addEventListener('click', onSettings);
-  return h('div', { class: 'seam' }, h('span', { class: 'seam__brand' }, 'nunchi', h('span', { lang: 'ko' }, '눈치')), settings);
-}
 
 function fadeIn(...elements: HTMLElement[]): void {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;

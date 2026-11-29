@@ -2,6 +2,7 @@ import { LANGUAGES } from '../core/languages';
 import { DEFAULT_SETTINGS, validateBaseUrl, type SettingsError } from '../core/storage';
 import { TEXT_SCALES, type Settings, type TextScale } from '../core/types';
 import { h, setAttrs } from './dom';
+import { createListeningFields } from './listening-fields';
 
 export interface SettingsHandlers {
   /**
@@ -14,7 +15,8 @@ export interface SettingsHandlers {
 
 export interface SettingsDialog {
   readonly root: HTMLDialogElement;
-  open(settings: Settings, notice?: string): void;
+  /** `prefill` shows proposed values (a pairing link) without saving them; Save decides. */
+  open(settings: Settings, notice?: string, prefill?: Partial<Settings>): void;
 }
 
 const KEY_URL = 'https://platform.deepseek.com/api_keys';
@@ -64,10 +66,10 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
 
   return {
     root: dialog,
-    open(settings, message) {
+    open(settings, message, prefill = {}) {
       saved = settings;
       keyReentered = false;
-      f.fill(settings);
+      f.fill({ ...settings, ...prefill });
       chooseInitialFocus(settings, f.inputs.apiKey, title);
       error.textContent = '';
       notice.textContent = message ?? '';
@@ -90,6 +92,7 @@ function createFields() {
   );
   const baseUrl = h('input', { name: 'baseUrl', type: 'text', inputmode: 'url', spellcheck: 'false', autocomplete: 'off' });
   const model = h('input', { name: 'model', type: 'text', spellcheck: 'false', autocomplete: 'off' });
+  const listening = createListeningFields();
   const advanced = h(
     'details',
     { class: 'settings__advanced' },
@@ -105,7 +108,7 @@ function createFields() {
   );
 
   return {
-    inputs: { apiKey, baseUrl, langB },
+    inputs: { apiKey, baseUrl, langB, ...listening.inputs },
     advanced,
     layout: [
       field('API key', apiKey, keyHelp),
@@ -114,6 +117,7 @@ function createFields() {
       field('Scene', scene, 'Who is talking to whom. Add name spellings so they stay consistent.'),
       h('label', { class: 'settings__check' }, flipTop, 'Rotate the top half (sitting across the table)'),
       field('Text size', textScale),
+      listening.root,
       advanced,
     ],
     fill(s: Settings) {
@@ -125,11 +129,13 @@ function createFields() {
       textScale.value = String(s.textScale);
       baseUrl.value = s.baseUrl;
       model.value = s.model;
+      listening.fill(s);
     },
     /** Fields this form does not show are carried over from `saved` unchanged. */
     read(saved: Settings): Settings {
       return {
         ...saved,
+        ...listening.read(),
         apiKey: apiKey.value.trim(),
         baseUrl: baseUrl.value.trim(),
         model: model.value.trim() || DEFAULT_SETTINGS.model,

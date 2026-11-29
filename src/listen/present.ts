@@ -1,0 +1,56 @@
+import type { ListenStop, UiStrings } from '../core/languages';
+import type { SpeakerNames } from '../core/speakers';
+import { route } from './router';
+import type { ListenState, Segment } from './types';
+
+/** A caption still being spoken, as drawn in the owner's live area. */
+export interface LiveEntry {
+  key: string;
+  own: boolean;
+  label?: string;
+  text: string;
+  draft?: string;
+  lang: string;
+}
+
+const STOPS: readonly string[] = ['mic', 'auth', 'connect', 'replaced'];
+
+/** Status line on the owner's half; null hides it. */
+export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, url: string): string | null {
+  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(url)}`;
+  if (state === 'reconnecting') return ui.reconnecting;
+  if (state === 'paused') return ui.paused;
+  if (state === 'failed') return ui.listenStopped[STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect'];
+  return detail === 'replaced' ? ui.listenStopped.replaced : null;
+}
+
+/** Status line on the guest half: only when the phone is really listening (or paused), so the family can trust it. */
+export function guestStatus(state: ListenState, ui: UiStrings): string | null {
+  if (state === 'listening') return ui.listening;
+  return state === 'paused' ? ui.paused : null;
+}
+
+export const speakerLabel = (key: string, names: SpeakerNames, ui: UiStrings): string =>
+  names[key] ?? `${ui.speaker} ${key.slice(key.lastIndexOf(':') + 1)}`;
+
+export function liveEntries(live: Iterable<Segment>, langB: string, label: (key: string) => string): LiveEntry[] {
+  return [...live].map((segment) => {
+    const own = route(segment, langB) === 'a';
+    return {
+      key: segment.key,
+      own,
+      ...(!own && segment.speaker && { label: label(segment.speaker) }),
+      text: segment.text,
+      lang: segment.language,
+      ...(segment.draft && { draft: segment.draft }),
+    };
+  });
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}

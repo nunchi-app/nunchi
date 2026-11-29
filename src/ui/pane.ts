@@ -1,5 +1,6 @@
 import { language, needsKeyboardHint, type Language } from '../core/languages';
 import type { Message, SideId } from '../core/types';
+import type { LiveEntry } from '../listen/present';
 import { renderBubble, type BubbleContext } from './bubble';
 import { h } from './dom';
 
@@ -17,6 +18,10 @@ export interface Pane {
   setPosition(position: 'top' | 'bottom'): void;
   render(messages: readonly Message[], streaming: ReadonlyMap<string, string>): void;
   update(message: Message, streaming?: string): void;
+  /** Captions still being spoken, in a fixed area under the log so nothing in the log jumps. */
+  renderLive(entries: readonly LiveEntry[]): void;
+  /** Listening status shown in the header; null hides it. */
+  setListen(text: string | null): void;
   focus(): void;
 }
 
@@ -24,17 +29,29 @@ const MAX_LENGTH = 2_000;
 const STICKY_PX = 96; // follow new messages only if the reader was already near the end
 const COMPOSER_MAX_PX = 128;
 
-export function createPane(side: SideId, handlers: PaneHandlers): Pane {
+export function createPane(side: SideId, handlers: PaneHandlers, speakers?: BubbleContext['speakers']): Pane {
   let lang = language('en');
   let otherCode = 'en';
   const items = new Map<string, HTMLLIElement>();
-  const header = h('header', { class: 'pane__header' });
+  const langLabel = h('span', { class: 'pane__lang' });
+  const listen = h('span', { class: 'pane__listen', hidden: true });
+  const header = h('header', { class: 'pane__header' }, langLabel, listen);
   // Not aria-live: streaming rebuilds bubbles many times. Settled messages are announced once via `status`.
   const log = h('ol', { class: 'pane__log' });
+  const liveArea = h('ul', { class: 'pane__live' });
   const status = h('p', { class: 'sr-only', role: 'status' });
   const composer = createComposer((text) => handlers.onSend(side, text));
   const reply = createReplyButton(() => handlers.onReply(side));
-  const root = h('section', { class: 'pane', 'data-side': side, tabindex: '-1' }, header, log, composer.form, reply.root, status);
+  const root = h(
+    'section',
+    { class: 'pane', 'data-side': side, tabindex: '-1' },
+    header,
+    log,
+    liveArea,
+    composer.form,
+    reply.root,
+    status,
+  );
   const follow = followLog(log);
 
   const context = (streaming?: string): BubbleContext => ({
@@ -44,6 +61,7 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
     streaming,
     onRetry: handlers.onRetry,
     onOpenSettings: handlers.onOpenSettings,
+    speakers,
   });
 
   return {
@@ -53,7 +71,7 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
       otherCode = other;
       root.lang = lang.code;
       root.setAttribute('aria-label', lang.endonym);
-      header.textContent = lang.endonym;
+      langLabel.textContent = lang.endonym;
       composer.configure(lang);
       reply.configure(lang);
     },
@@ -84,10 +102,27 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
       if (follow.following() || !existing) follow.scrollToEnd();
       if (announce) status.textContent = announcement(li);
     },
+    renderLive(entries) {
+      liveArea.replaceChildren(...entries.map(liveBubble));
+    },
+    setListen(text) {
+      listen.textContent = text ?? '';
+      listen.hidden = !text;
+    },
     focus() {
       root.focus({ preventScroll: true });
     },
   };
+}
+
+function liveBubble(entry: LiveEntry): HTMLLIElement {
+  return h(
+    'li',
+    { class: `bubble bubble--live bubble--${entry.own ? 'own' : 'other'}`, 'data-key': entry.key },
+    entry.label ? h('span', { class: 'bubble__speaker' }, entry.label) : null,
+    h('p', { class: 'bubble__text bubble__text--live', lang: entry.lang }, entry.text),
+    entry.draft ? h('p', { class: 'bubble__draft' }, entry.draft) : null,
+  );
 }
 
 /** Keeps a log pinned to its newest message unless the reader scrolled up. */

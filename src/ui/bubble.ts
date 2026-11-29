@@ -9,6 +9,8 @@ export interface BubbleContext {
   streaming?: string; // display text while the translation is arriving
   onRetry(id: string): void;
   onOpenSettings(): void;
+  /** Present only on the owner's half: who said a family voice turn, and renaming them. */
+  speakers?: { label(key: string): string; onRename(key: string): void };
 }
 
 /** Fills an existing <li> in place, so updates while streaming never replay the entry animation. */
@@ -17,18 +19,28 @@ export function renderBubble(li: HTMLLIElement, message: Message, ctx: BubbleCon
   li.className = `bubble bubble--${own ? 'own' : 'other'}`;
   li.dataset.id = message.id;
   li.dataset.status = message.status;
-  li.replaceChildren(...content(message, ctx, own));
+  li.replaceChildren(...speakerChip(message, ctx, own), ...content(message, ctx, own));
   return li;
 }
 
+function speakerChip(m: Message, ctx: BubbleContext, own: boolean): HTMLElement[] {
+  const speakers = ctx.speakers;
+  if (own || !m.speaker || !speakers) return [];
+  const key = m.speaker;
+  const chip = h('button', { type: 'button', class: 'bubble__speaker' }, speakers.label(key));
+  chip.addEventListener('click', () => speakers.onRename(key));
+  return [chip];
+}
+
 function content(m: Message, ctx: BubbleContext, own: boolean): Node[] {
-  const original = h('p', { class: 'bubble__text', lang: own ? ctx.lang.code : ctx.otherCode }, m.text);
+  const spoken = m.lang ?? (own ? ctx.lang.code : ctx.otherCode);
+  const original = h('p', { class: 'bubble__text', lang: spoken }, m.text);
   if (m.status === 'error') return [...(own ? [original] : []), ...errorContent(m.error ?? 'server', m, ctx, own)];
   if (own) return [original];
   if (m.status === 'pending') return [pendingText(ctx)];
   return [
     h('p', { class: 'bubble__text', lang: ctx.lang.code }, m.translation),
-    h('p', { class: 'bubble__original', lang: ctx.otherCode }, m.text),
+    h('p', { class: 'bubble__original', lang: m.lang ?? ctx.otherCode }, m.text),
   ];
 }
 

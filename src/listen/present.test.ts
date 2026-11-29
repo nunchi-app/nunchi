@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { language } from '../core/languages';
+import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './present';
+import type { Segment } from './types';
+
+const en = language('en').ui;
+const ko = language('ko').ui;
+
+describe('ownerStatus', () => {
+  it.each<[Parameters<typeof ownerStatus>[0], string | undefined, string | null]>([
+    ['listening', undefined, 'Listening · abc.trycloudflare.com'],
+    ['connecting', undefined, 'Listening · abc.trycloudflare.com'],
+    ['reconnecting', undefined, 'Reconnecting…'],
+    ['paused', 'hidden', 'Paused · tap the mic to resume'],
+    ['failed', 'mic', "Microphone blocked. Allow it in the browser's site settings."],
+    ['failed', 'auth', 'nunchi-ears rejected the token. Check Settings.'],
+    ['failed', 'connect', "Can't reach nunchi-ears. Is it running on your Mac?"],
+    ['failed', 'weird', "Can't reach nunchi-ears. Is it running on your Mac?"],
+    ['off', 'replaced', 'Listening moved to another device.'],
+    ['off', undefined, null],
+  ])('%s (%s)', (state, detail, expected) => {
+    expect(ownerStatus(state, detail, en, 'wss://abc.trycloudflare.com')).toBe(expected);
+  });
+});
+
+describe('guestStatus', () => {
+  it('tells the family only while the phone is really listening, or paused', () => {
+    expect(guestStatus('listening', ko)).toBe('듣고 있어요');
+    expect(guestStatus('paused', ko)).toBe('일시 정지됨');
+    expect(guestStatus('reconnecting', ko)).toBeNull();
+    expect(guestStatus('failed', ko)).toBeNull();
+  });
+});
+
+describe('speakerLabel', () => {
+  it('uses the given name, or "Speaker N" from the label', () => {
+    expect(speakerLabel('S1:2', { 'S1:2': 'Baba' }, en)).toBe('Baba');
+    expect(speakerLabel('S1:3', {}, en)).toBe('Speaker 3');
+  });
+});
+
+describe('liveEntries', () => {
+  const seg = (over: Partial<Segment>): Segment => ({
+    key: 'S1:1',
+    speaker: 'S1:2',
+    role: 'other',
+    language: 'ko',
+    text: '그래서',
+    final: false,
+    ...over,
+  });
+
+  it("shows family speech with the speaker's label and the owner's own speech as their bubble", () => {
+    const entries = liveEntries([seg({}), seg({ key: 'S1:2', role: 'owner', language: 'en', text: 'so', speaker: 'S1:1' })], 'ko', (k) => `L(${k})`);
+    expect(entries).toEqual([
+      { key: 'S1:1', own: false, label: 'L(S1:2)', text: '그래서', lang: 'ko' },
+      { key: 'S1:2', own: true, text: 'so', lang: 'en' },
+    ]);
+  });
+
+  it('passes a draft on, and leaves the label out when the engine cannot tell who spoke', () => {
+    expect(liveEntries([seg({ speaker: null, draft: 'So…' })], 'ko', () => 'x')).toEqual([
+      { key: 'S1:1', own: false, text: '그래서', lang: 'ko', draft: 'So…' },
+    ]);
+  });
+});

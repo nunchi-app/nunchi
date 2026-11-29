@@ -14,6 +14,7 @@
   --accent: #b84a26; /* persimmon, deepened to keep 5:1 with white text */
   --on-accent: #ffffff;
   --danger: #a3341b;
+  --live: #c2261a; /* the "listening" red: a recording light, not an error */
   --line: rgb(30 27 24 / 0.12);
   --line-strong: rgb(30 27 24 / 0.3);
   --shadow: 0 1px 2px rgb(30 27 24 / 0.08), 0 6px 18px -6px rgb(30 27 24 / 0.14);
@@ -44,6 +45,7 @@
     --accent: #f07a50;
     --on-accent: #1a0f0a;
     --danger: #ff9c80;
+    --live: #ff6b5b;
     --line: rgb(241 235 223 / 0.12);
     --line-strong: rgb(241 235 223 / 0.3);
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -8px rgb(0 0 0 / 0.6);
@@ -159,6 +161,9 @@ textarea {
 }
 
 .pane__header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
   padding: 0.625rem 1.125rem 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
@@ -169,6 +174,28 @@ textarea {
 
 .table:not([data-flip='true']) .pane[data-position='top'] .pane__header {
   padding-top: calc(0.625rem + env(safe-area-inset-top));
+}
+
+.pane__listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.pane__listen::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--live);
+  animation: listening 1.6s ease-in-out infinite;
 }
 
 /* ── Conversation log ── */
@@ -244,6 +271,73 @@ textarea {
   line-height: 1.4;
   opacity: 0.85;
   white-space: pre-wrap;
+}
+
+/* Captions still being spoken sit under the log, so the log never jumps. */
+.pane__live {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0 0.875rem;
+  list-style: none;
+}
+
+.pane__live:empty {
+  display: none;
+}
+
+.pane__live > :last-child {
+  margin-bottom: 0.625rem;
+}
+
+.bubble--live {
+  border: 1.5px dashed var(--line-strong);
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.bubble__text--live {
+  font-size: calc(1.0625rem * var(--scale)) !important;
+  font-weight: 400 !important;
+  opacity: 0.85;
+}
+
+.bubble__draft {
+  margin-top: 0.2rem !important;
+  font-size: calc(1.25rem * var(--scale));
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.bubble__speaker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  margin: 0 0 0.25rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--own);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+button.bubble__speaker {
+  cursor: pointer;
+  /* a 28px chip with a 44px hit area */
+  position: relative;
+}
+
+button.bubble__speaker::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem -0.25rem;
+}
+
+button.bubble__speaker:hover {
+  filter: brightness(0.96);
 }
 
 .bubble[data-status='error'] {
@@ -332,6 +426,45 @@ textarea {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--accent);
+}
+
+.seam__listen {
+  position: absolute;
+  inset-inline-start: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.seam__listen svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.seam__listen:hover {
+  background: var(--line);
+}
+
+.seam__listen[aria-pressed='true'] {
+  background: var(--live);
+  color: #fff;
+}
+
+.seam__listen[data-state='listening'] {
+  animation: listening-ring 1.8s ease-out infinite;
+}
+
+.seam__listen[data-state='reconnecting'],
+.seam__listen[data-state='connecting'] {
+  opacity: 0.7;
 }
 
 .seam__settings {
@@ -583,6 +716,37 @@ textarea {
   accent-color: var(--accent);
 }
 
+.settings__listening {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.875rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 1rem;
+}
+
+.settings__listening legend {
+  padding: 0 0.375rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.settings input[type='number'] {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0.55rem 0.75rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-size: 16px;
+}
+
+.settings__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
 .settings__advanced summary {
   min-height: var(--touch);
   display: flex;
@@ -655,6 +819,21 @@ textarea {
 @keyframes waiting {
   50% {
     opacity: 0.8;
+  }
+}
+
+@keyframes listening {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes listening-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(194 38 26 / 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 0.75rem rgb(194 38 26 / 0);
   }
 }
 
