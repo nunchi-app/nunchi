@@ -32,7 +32,13 @@ function productionCsp(): Plugin {
 export default defineConfig({
   base: './', // works under any GitHub Pages sub-path
   plugins: [productionCsp()],
+  // Mutation testing runs in a symlink overlay; resolving symlinks would test the original files instead of the mutant.
+  resolve: { preserveSymlinks: true },
   test: {
-    coverage: { include: ['src/**/*.ts'], exclude: ['src/**/*.test.ts', 'src/main.ts'] },
+    coverage: {
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts'],
+      reporter: ['text-summary', 'lcov'], // crapper and mutator read LCOV
+    },
   },
 });
