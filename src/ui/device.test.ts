@@ -40,6 +40,10 @@ describe('trackVisualViewport', () => {
     stops.push(trackVisualViewport(target));
     expect(target.dataset.keyboard).toBe('closed');
 
+    viewport.height = window.innerHeight - 100; // exactly the threshold: not yet a keyboard
+    viewport.dispatchEvent(new Event('resize'));
+    expect(target.dataset.keyboard).toBe('closed');
+
     viewport.height = window.innerHeight - 300;
     viewport.dispatchEvent(new Event('resize'));
     expect(target.dataset.keyboard).toBe('open');

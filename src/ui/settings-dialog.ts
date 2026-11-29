@@ -26,14 +26,14 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   let saved: Settings = DEFAULT_SETTINGS;
   let keyReentered = false;
   const title = h('h2', { class: 'settings__title', tabindex: '-1' }, 'Settings');
-  const notice = h('p', { class: 'settings__notice', hidden: true });
+  const notice = h('p', { class: 'settings__notice' });
   const error = h('p', { class: 'settings__error', role: 'alert' });
   const clear = h('button', { type: 'button', class: 'settings__clear' }, 'Clear conversation');
   const cancel = h('button', { type: 'button', class: 'settings__cancel' }, 'Cancel');
   const save = h('button', { type: 'submit', class: 'settings__save' }, 'Save');
   const form = h(
     'form',
-    { class: 'settings', novalidate: true },
+    { class: 'settings' },
     title,
     notice,
     ...f.layout,
@@ -52,7 +52,6 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   f.inputs.apiKey.addEventListener('input', () => (keyReentered = true));
   f.inputs.baseUrl.addEventListener('input', () => {
     if (!clearKeyOnHostChange(f.inputs, saved)) return;
-    keyReentered = false;
     error.textContent = 'Enter the API key for the new provider.';
   });
   clear.addEventListener('click', () => {
@@ -66,7 +65,6 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
     if (err.field === 'baseUrl') f.advanced.open = true;
     if (err.field === 'apiKey') {
       f.inputs.apiKey.value = ''; // a paste must replace a rejected key, never append to it
-      keyReentered = false;
     }
     f.inputs[err.field].focus();
   };

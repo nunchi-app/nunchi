@@ -82,6 +82,12 @@ describe('translateStream streaming', () => {
     await expect(translateStream(request)).resolves.toBe('ok');
   });
 
+  it('stops reading at finish_reason "stop" even if the connection stays open', async () => {
+    const stop = `data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] })}\n\n`;
+    vi.stubGlobal('fetch', streamFetch((enqueue) => enqueue(stop)));
+    await expect(translateStream(request)).resolves.toBe('ok');
+  });
+
   it.each(['length', 'content_filter'])('rejects finish_reason "%s" as a server error', async (reason) => {
     const cut = `data: ${JSON.stringify({ choices: [{ delta: { content: 'par' }, finish_reason: reason }] })}\n\n`;
     vi.stubGlobal('fetch', replying(cut));

@@ -117,11 +117,7 @@ class NunchiApp {
     if (error) return error;
     const languagesChanged = next.langA !== this.settings.langA || next.langB !== this.settings.langB;
     if (languagesChanged && this.messages.length > 0 && !window.confirm(LANGUAGE_CHANGE)) return 'cancelled';
-    this.settings = {
-      ...next,
-      baseUrl: validateBaseUrl(next.baseUrl) ?? DEFAULT_SETTINGS.baseUrl,
-      model: next.model || DEFAULT_SETTINGS.model,
-    };
+    this.settings = { ...next, baseUrl: validateBaseUrl(next.baseUrl) ?? DEFAULT_SETTINGS.baseUrl };
     saveSettings(this.settings, this.storage);
     if (languagesChanged) this.clear();
     this.applySettings();

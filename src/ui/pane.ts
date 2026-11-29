@@ -117,7 +117,7 @@ const needsAutoGrow = () => !(typeof CSS !== 'undefined' && CSS.supports?.('fiel
 function createComposer(onSend: (text: string) => void) {
   const textarea = h('textarea', { name: 'message', rows: '1', maxlength: String(MAX_LENGTH), enterkeyhint: 'send' });
   const send = h('button', { type: 'submit', class: 'composer__send' });
-  const hint = h('p', { class: 'composer__hint', role: 'status', hidden: true });
+  const hint = h('p', { class: 'composer__hint', role: 'status' }); // shown/hidden by configure()
   const form = h('form', { class: 'composer' }, textarea, send, hint);
   let code = 'en';
 
@@ -190,7 +190,7 @@ function createReplyButton(onReply: () => void) {
   const button = h('button', { type: 'button', class: 'reply__button' }, label, hint);
   button.addEventListener('click', onReply);
   return {
-    root: h('div', { class: 'reply', hidden: true }, button),
+    root: h('div', { class: 'reply' }, button), // shown/hidden by setPosition()
     configure(l: Language) {
       label.textContent = l.ui.reply;
       hint.textContent = l.ui.turnPhone;

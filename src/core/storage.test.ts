@@ -49,6 +49,8 @@ describe('validateBaseUrl', () => {
     'http://api.deepseek.com',
     'http://localhost:11434/v1',
     'https://user:pass@api.example.com',
+    'https://user@api.example.com',
+    'https://:pass@api.example.com',
     'https://api.example.com/v1?key=1',
     'https://api.example.com/v1#x',
     'api.deepseek.com',

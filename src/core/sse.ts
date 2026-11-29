@@ -63,7 +63,7 @@ interface Choice {
 
 function eventsFrom(json: unknown): SseEvent[] {
   const data = json as { error?: { message?: unknown }; choices?: Choice[] } | null;
-  if (data?.error) return [{ type: 'error', message: String(data.error.message ?? 'stream error') }];
+  if (data?.error) return [{ type: 'error', message: String(data.error.message || 'stream error') }];
   return choiceEvents(data?.choices?.[0]);
 }
 

@@ -49,6 +49,18 @@ describe('createSseParser', () => {
     expect(parser.push(raw)).toEqual([{ type: 'error', message: 'overloaded' }]);
   });
 
+  it('emits a finish event from a chunk that has no delta', () => {
+    const parser = createSseParser();
+    expect(parser.push(chunk({ finish_reason: 'stop' }))).toEqual([{ type: 'finish', reason: 'stop' }]);
+  });
+
+  it('names an in-stream error that came without a message', () => {
+    const parser = createSseParser();
+    expect(parser.push(`data: ${JSON.stringify({ error: { message: '' } })}\n\n`)).toEqual([
+      { type: 'error', message: 'stream error' },
+    ]);
+  });
+
   it('skips malformed JSON lines without throwing', () => {
     const parser = createSseParser();
     expect(parser.push('data: {not json\n\n' + delta('ok'))).toEqual([{ type: 'delta', text: 'ok' }]);

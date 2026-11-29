@@ -65,6 +65,12 @@ describe('historyWindow', () => {
     expect(historyWindow(messages, 15).map((m) => m.id)).toEqual(['m10', 'm11', 'm12', 'm13', 'm14']);
   });
 
+  it('keeps a history of exactly 6,000 characters', () => {
+    const sized = (i: number) => msg(i, { text: 'x'.repeat(300), translation: 'y'.repeat(300) });
+    const messages = Array.from({ length: 11 }, (_, i) => sized(i)); // 10 earlier × 600 = 6,000
+    expect(historyWindow(messages, 10)).toHaveLength(10);
+  });
+
   it('returns nothing for the first message', () => {
     expect(historyWindow([msg(0)], 0)).toEqual([]);
   });
@@ -114,6 +120,10 @@ describe('cleanTranslation', () => {
   it('returns nothing when the reply was only an echoed tag or empty quotes', () => {
     expect(cleanTranslation('[A→Korean]\n', 'Hello')).toBe('');
     expect(cleanTranslation('""', 'Hello')).toBe('');
+  });
+
+  it('keeps quotes around separate phrases even when the text starts and ends with one', () => {
+    expect(cleanTranslation('"Hi" and "bye"', 'x')).toBe('"Hi" and "bye"');
   });
 
   it('keeps quotes that do not wrap the whole text', () => {

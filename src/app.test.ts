@@ -50,6 +50,19 @@ const hang = () =>
 const failWith = (status: number, message: string) =>
   new Response(JSON.stringify({ error: { message } }), { status });
 
+/** A response whose stream the test feeds by hand. */
+function controlledStream() {
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const response = new Response(new ReadableStream<Uint8Array>({ start: (c) => (feed = c) }), { status: 200 });
+  const push = (text: string) =>
+    feed.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`));
+  const end = () => {
+    feed.enqueue(encoder.encode('data: [DONE]\n\n'));
+    feed.close();
+  };
+  return { response, push, end };
+}
+
 function remount() {
   document.body.replaceChildren();
   root = document.createElement('main');
@@ -132,6 +145,23 @@ describe('table mode', () => {
 
     send('b', '네, 잘 지내요');
     await vi.waitFor(() => expect(lastText('a')).toContain('Yes, I am fine.'));
+  });
+
+  it('shows the translation while it streams, and announces it only once it is complete', async () => {
+    seed();
+    const stream = controlledStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+    mountApp(root);
+    send('a', 'Hello, nice to meet you');
+
+    stream.push('안녕하세요, 어머님');
+    await vi.waitFor(() => expect(lastText('b')).toBe('안녕하세요, 어머님'));
+    const status = pane('b').querySelector('.sr-only')!;
+    expect(status.textContent).toBe('');
+
+    stream.push('. 반가워요.');
+    stream.end();
+    await vi.waitFor(() => expect(status.textContent).toBe('안녕하세요, 어머님. 반가워요.'));
   });
 
   it('gives the second message the first one as context (one request at a time)', async () => {
@@ -323,6 +353,48 @@ describe('composer', () => {
     expect(textarea.value).toBe('');
   });
 
+  it('does not send when a composition simply ends, and sends at once after one has ended', () => {
+    seed();
+    fetchMock.mockResolvedValue(ok('Hi'));
+    mountApp(root);
+    button(pane('b'), '답장하기')!.click();
+    const textarea = pane('b').querySelector('textarea')!;
+    textarea.dispatchEvent(new CompositionEvent('compositionstart'));
+    textarea.value = '안';
+    textarea.dispatchEvent(new CompositionEvent('compositionend'));
+    expect(bubbles('b')).toHaveLength(0);
+
+    pane('b').querySelector('form')!.requestSubmit();
+    expect(bubbles('b')).toHaveLength(1);
+  });
+
+  it('sends a deferred message once, not again on the next composition', () => {
+    seed();
+    fetchMock.mockResolvedValue(ok('Hi'));
+    mountApp(root);
+    button(pane('b'), '답장하기')!.click();
+    const textarea = pane('b').querySelector('textarea')!;
+    textarea.dispatchEvent(new CompositionEvent('compositionstart'));
+    textarea.value = '안녕';
+    pane('b').querySelector('form')!.requestSubmit();
+    textarea.dispatchEvent(new CompositionEvent('compositionend'));
+    expect(bubbles('b')).toHaveLength(1);
+
+    textarea.dispatchEvent(new CompositionEvent('compositionstart'));
+    textarea.value = '네';
+    textarea.dispatchEvent(new CompositionEvent('compositionend'));
+    expect(bubbles('b')).toHaveLength(1);
+  });
+
+  it('grows the message box from JS where CSS field-sizing is missing', () => {
+    seed();
+    mountApp(root);
+    const textarea = pane('a').querySelector('textarea')!;
+    textarea.value = 'line one\nline two';
+    textarea.dispatchEvent(new Event('input'));
+    expect(textarea.style.height).toMatch(/px$/);
+  });
+
   it('waits for compositionend before sending when the send button is tapped mid-syllable', () => {
     seed();
     fetchMock.mockResolvedValue(ok('Hello'));
@@ -441,7 +513,7 @@ describe('settings', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('https://api.openai.com/v1/chat/completions');
   });
 
-  it('shows a validation error and stays open for a non-https base URL', () => {
+  it('shows a validation error, opening Advanced, and stays open for a non-https base URL', () => {
     seed();
     mountApp(root);
     openSettings();
@@ -450,6 +522,107 @@ describe('settings', () => {
 
     expect(dialog().open).toBe(true);
     expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('https://');
+    expect(dialog().querySelector('details')!.open).toBe(true);
+  });
+
+  it('shows the welcome notice only on first run, and labels text sizes in percent', () => {
+    seed({ apiKey: '' });
+    mountApp(root);
+    expect(dialog().querySelector<HTMLElement>('.settings__notice')!.hidden).toBe(false);
+    dialog().close();
+    openSettings();
+    expect(dialog().querySelector<HTMLElement>('.settings__notice')!.hidden).toBe(true);
+    expect([...field<HTMLSelectElement>('textScale').options].map((o) => o.text)).toEqual(['100%', '125%', '150%']);
+  });
+
+  it('keeps the conversation without asking when only the scene changes', () => {
+    seed({}, [{ id: '1', from: 'a', text: 'Hi', translation: '안녕', status: 'done' }]);
+    mountApp(root);
+    openSettings();
+    field<HTMLTextAreaElement>('scene').value = 'Dinner at home';
+    dialog().querySelector('form')!.requestSubmit();
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(bubbles('a')).toHaveLength(1);
+  });
+
+  it('does not ask before changing languages when there is no conversation yet', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    field<HTMLSelectElement>('langA').value = 'tr';
+    dialog().querySelector('form')!.requestSubmit();
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(pane('a').lang).toBe('tr');
+  });
+
+  it('uses a custom model, and falls back to the default model when the field is cleared', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Hi'))); // a fresh body per request
+    mountApp(root);
+    openSettings();
+    field<HTMLInputElement>('model').value = 'deepseek-v4-chat';
+    dialog().querySelector('form')!.requestSubmit();
+    send('a', 'one');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body)).model).toBe('deepseek-v4-chat');
+
+    openSettings();
+    field<HTMLInputElement>('model').value = '  ';
+    dialog().querySelector('form')!.requestSubmit();
+    send('a', 'two');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1].body)).model).toBe('deepseek-chat');
+  });
+
+  it('keeps the key when only the path of the same host changes', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.deepseek.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    expect(field<HTMLInputElement>('apiKey').value).toBe('sk-test');
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('');
+  });
+
+  it('keeps a key the owner already typed when they then change the host', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const apiKey = field<HTMLInputElement>('apiKey');
+    apiKey.value = 'sk-new';
+    apiKey.dispatchEvent(new Event('input'));
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.openai.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    expect(apiKey.value).toBe('sk-new');
+  });
+
+  it('has nothing to clear on a host change when no key was saved', () => {
+    seed({ apiKey: '' });
+    mountApp(root);
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.openai.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('');
+  });
+
+  it('still refuses the old key on a new host when the URL changed without an input event', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const apiKey = field<HTMLInputElement>('apiKey');
+    apiKey.value = 'sk-test';
+    apiKey.dispatchEvent(new Event('input')); // typed in an earlier visit…
+    button(dialog(), 'Cancel')!.click();
+
+    openSettings(); // …does not count for this one
+    field<HTMLInputElement>('baseUrl').value = 'https://api.openai.com/v1'; // e.g. autofill
+    dialog().querySelector('form')!.requestSubmit();
+
+    expect(dialog().open).toBe(true);
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('new provider');
+    expect(apiKey.value).toBe('');
   });
 
   it('clears the conversation from settings after confirming', () => {
@@ -469,6 +642,7 @@ describe('settings', () => {
     baseUrl.value = 'https://api.openai.com/v1';
     baseUrl.dispatchEvent(new Event('input'));
     expect(field<HTMLInputElement>('apiKey').value).toBe('');
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('Enter the API key for the new provider.');
 
     const apiKey = field<HTMLInputElement>('apiKey');
     apiKey.value = 'sk-openai';
