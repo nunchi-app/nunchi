@@ -40,21 +40,23 @@ function pendingText(ctx: BubbleContext): HTMLElement {
 
 // The owner (side A) sees the cause and can fix it; the guest only sees a neutral line.
 function errorContent(kind: ErrorKind, m: Message, ctx: BubbleContext, own: boolean): Node[] {
+  const detail = ctx.side === 'a' && m.detail ? [h('p', { class: 'bubble__detail' }, m.detail)] : [];
+  return [h('p', { class: 'bubble__status' }, errorStatus(kind, ctx, own)), ...detail, ...errorActions(kind, m.id, ctx)];
+}
+
+function errorStatus(kind: ErrorKind, ctx: BubbleContext, own: boolean): string {
   const ui = ctx.lang.ui;
+  const cause = ctx.side === 'a' ? ui.errors[kind] : OWNER_FIXABLE.has(kind) ? ui.pleaseWait : '';
+  return [own ? ui.notDelivered : ui.couldNotTranslate, cause].filter(Boolean).join(' · ');
+}
+
+function errorActions(kind: ErrorKind, id: string, ctx: BubbleContext): HTMLElement[] {
   const isOwner = ctx.side === 'a';
   const fixable = OWNER_FIXABLE.has(kind);
-  const cause = isOwner ? ui.errors[kind] : fixable ? ui.pleaseWait : '';
-  const status = [own ? ui.notDelivered : ui.couldNotTranslate, cause].filter(Boolean).join(' · ');
-  const actions = [
-    (isOwner || !fixable) && action(ui.retry, () => ctx.onRetry(m.id)),
-    isOwner && fixable && action(ui.settings, ctx.onOpenSettings),
-  ].filter((a): a is HTMLButtonElement => Boolean(a));
-  const nodes: (HTMLElement | null)[] = [
-    h('p', { class: 'bubble__status' }, status),
-    isOwner && m.detail ? h('p', { class: 'bubble__detail' }, m.detail) : null,
-    actions.length ? h('div', { class: 'bubble__actions' }, ...actions) : null,
-  ];
-  return nodes.filter((n): n is HTMLElement => n !== null);
+  const actions: HTMLButtonElement[] = [];
+  if (isOwner || !fixable) actions.push(action(ctx.lang.ui.retry, () => ctx.onRetry(id)));
+  if (isOwner && fixable) actions.push(action(ctx.lang.ui.settings, ctx.onOpenSettings));
+  return actions.length ? [h('div', { class: 'bubble__actions' }, ...actions)] : [];
 }
 
 function action(label: string, onClick: () => void): HTMLButtonElement {

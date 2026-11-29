@@ -1,5 +1,5 @@
 import { LANGUAGES } from './languages';
-import { ERROR_KINDS, TEXT_SCALES, type ErrorKind, type Message, type Settings, type TextScale } from './types';
+import { ERROR_KINDS, TEXT_SCALES, type ErrorKind, type Message, type Settings, type SideId, type TextScale } from './types';
 
 const SETTINGS_KEY = 'nunchi.settings.v1';
 const CONVERSATION_KEY = 'nunchi.conversation.v1';
@@ -120,21 +120,34 @@ function sanitizeSettings(value: unknown): Settings {
   };
 }
 
+interface RawMessage {
+  id: string;
+  from: SideId;
+  text: string;
+  status: Message['status'];
+  error?: ErrorKind;
+  translation?: unknown;
+  detail?: unknown;
+}
+
 function sanitizeMessage(value: unknown): Message | null {
   const raw = asRecord(value);
-  const status = raw.status;
-  const error = raw.error;
-  if (typeof raw.id !== 'string' || (raw.from !== 'a' && raw.from !== 'b') || typeof raw.text !== 'string') return null;
-  if (status !== 'pending' && status !== 'done' && status !== 'error') return null;
-  if (error !== undefined && !ERROR_KINDS.includes(error as ErrorKind)) return null;
-  const base = { id: raw.id, from: raw.from, text: raw.text } as const;
+  if (!isRawMessage(raw)) return null;
+  const base = { id: raw.id, from: raw.from, text: raw.text };
   // A message still pending when the page went away never finished: offer a retry instead.
-  if (status === 'pending') return { ...base, translation: '', status: 'error', error: 'interrupted' };
+  if (raw.status === 'pending') return { ...base, translation: '', status: 'error', error: 'interrupted' };
   return {
     ...base,
     translation: str(raw.translation, ''),
-    status,
-    ...(error !== undefined && { error: error as ErrorKind }),
+    status: raw.status,
+    ...(raw.error !== undefined && { error: raw.error }),
     ...(typeof raw.detail === 'string' && { detail: raw.detail }),
   };
 }
+
+const STATUSES: readonly unknown[] = ['pending', 'done', 'error'];
+const hasIdentity = (raw: Raw) =>
+  typeof raw.id === 'string' && (raw.from === 'a' || raw.from === 'b') && typeof raw.text === 'string';
+const hasValidState = (raw: Raw) =>
+  STATUSES.includes(raw.status) && (raw.error === undefined || ERROR_KINDS.includes(raw.error as ErrorKind));
+const isRawMessage = (raw: Raw): raw is Raw & RawMessage => hasIdentity(raw) && hasValidState(raw);

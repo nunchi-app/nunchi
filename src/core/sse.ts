@@ -56,16 +56,22 @@ function parseLine(line: string): SseEvent[] {
   }
 }
 
+interface Choice {
+  delta?: { content?: unknown };
+  finish_reason?: unknown;
+}
+
 function eventsFrom(json: unknown): SseEvent[] {
-  const data = json as {
-    error?: { message?: unknown };
-    choices?: { delta?: { content?: unknown }; finish_reason?: unknown }[];
-  };
+  const data = json as { error?: { message?: unknown }; choices?: Choice[] } | null;
   if (data?.error) return [{ type: 'error', message: String(data.error.message ?? 'stream error') }];
-  const choice = data?.choices?.[0];
-  const events: SseEvent[] = [];
+  return choiceEvents(data?.choices?.[0]);
+}
+
+function choiceEvents(choice: Choice | undefined): SseEvent[] {
   const content = choice?.delta?.content;
+  const finish = choice?.finish_reason;
+  const events: SseEvent[] = [];
   if (typeof content === 'string' && content.length > 0) events.push({ type: 'delta', text: content });
-  if (typeof choice?.finish_reason === 'string') events.push({ type: 'finish', reason: choice.finish_reason });
+  if (typeof finish === 'string') events.push({ type: 'finish', reason: finish });
   return events;
 }

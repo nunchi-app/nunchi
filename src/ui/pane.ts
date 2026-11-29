@@ -35,7 +35,7 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
   const composer = createComposer((text) => handlers.onSend(side, text));
   const reply = createReplyButton(() => handlers.onReply(side));
   const root = h('section', { class: 'pane', 'data-side': side, tabindex: '-1' }, header, log, composer.form, reply.root, status);
-  let stick = true;
+  const follow = followLog(log);
 
   const context = (streaming?: string): BubbleContext => ({
     side,
@@ -45,14 +45,6 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
     onRetry: handlers.onRetry,
     onOpenSettings: handlers.onOpenSettings,
   });
-  const nearEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < STICKY_PX;
-  const scrollToEnd = () => {
-    log.scrollTop = log.scrollHeight;
-    stick = true;
-  };
-  log.addEventListener('scroll', () => (stick = nearEnd()), { passive: true });
-  // The keyboard opening or the halves swapping shrinks the log; keep the newest message in view.
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => stick && scrollToEnd()).observe(log);
 
   return {
     root,
@@ -79,24 +71,42 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
           return li;
         }),
       );
-      scrollToEnd();
+      follow.scrollToEnd();
     },
     update(message, streaming) {
       const existing = items.get(message.id);
-      const settled = existing?.dataset.status === 'pending' && message.status !== 'pending';
+      const announce = shouldAnnounce(existing?.dataset.status, message, side);
       const li = renderBubble(existing ?? h('li'), message, context(streaming));
       if (!existing) {
         items.set(message.id, li);
         log.append(li);
       }
-      if (stick || !existing) scrollToEnd();
-      if (settled && (message.from !== side || message.status === 'error')) status.textContent = announcement(li);
+      if (follow.following() || !existing) follow.scrollToEnd();
+      if (announce) status.textContent = announcement(li);
     },
     focus() {
       root.focus({ preventScroll: true });
     },
   };
 }
+
+/** Keeps a log pinned to its newest message unless the reader scrolled up. */
+function followLog(log: HTMLElement) {
+  let stick = true;
+  const scrollToEnd = () => {
+    log.scrollTop = log.scrollHeight;
+    stick = true;
+  };
+  const nearEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < STICKY_PX;
+  log.addEventListener('scroll', () => (stick = nearEnd()), { passive: true });
+  // The keyboard opening or the halves swapping shrinks the log; keep the newest message in view.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => stick && scrollToEnd()).observe(log);
+  return { scrollToEnd, following: () => stick };
+}
+
+/** A message is read out once, when it settles: to the reader of its translation, and to both sides if it failed. */
+const shouldAnnounce = (previous: string | undefined, m: Message, side: SideId) =>
+  previous === 'pending' && m.status !== 'pending' && (m.from !== side || m.status === 'error');
 
 const announcement = (li: HTMLElement) =>
   (li.querySelector('.bubble__status') ?? li.querySelector('.bubble__text'))?.textContent ?? '';
@@ -110,15 +120,11 @@ function createComposer(onSend: (text: string) => void) {
   const hint = h('p', { class: 'composer__hint', role: 'status', hidden: true });
   const form = h('form', { class: 'composer' }, textarea, send, hint);
   let code = 'en';
-  let composing = false;
-  let sendAfterComposition = false;
 
   const autoGrow = needsAutoGrow();
   const onInput = () => {
     hint.hidden = !needsKeyboardHint(code, textarea.value);
-    if (!autoGrow) return;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${Math.min(textarea.scrollHeight, COMPOSER_MAX_PX)}px`;
+    if (autoGrow) fitHeight(textarea);
   };
   const submit = () => {
     const text = textarea.value.trim();
@@ -128,25 +134,16 @@ function createComposer(onSend: (text: string) => void) {
     onSend(text);
   };
 
-  // A Hangul syllable is still being composed while isComposing / keyCode 229: sending now would drop it.
+  const sendWhenComposed = afterComposition(textarea, submit);
   textarea.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    if (!isSendKey(e)) return;
     e.preventDefault();
     submit();
-  });
-  textarea.addEventListener('compositionstart', () => (composing = true));
-  textarea.addEventListener('compositionend', () => {
-    composing = false;
-    if (sendAfterComposition) {
-      sendAfterComposition = false;
-      submit();
-    }
   });
   textarea.addEventListener('input', onInput);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (composing) sendAfterComposition = true;
-    else submit();
+    sendWhenComposed();
   });
 
   return {
@@ -161,6 +158,30 @@ function createComposer(onSend: (text: string) => void) {
       onInput();
     },
   };
+}
+
+// A Hangul syllable is still being composed while isComposing / keyCode 229: sending now would drop it.
+const isSendKey = (e: KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
+
+/** Returns a send function that waits for an open IME composition to commit its last syllable. */
+function afterComposition(textarea: HTMLTextAreaElement, submit: () => void): () => void {
+  let composing = false;
+  let sendPending = false;
+  textarea.addEventListener('compositionstart', () => (composing = true));
+  textarea.addEventListener('compositionend', () => {
+    composing = false;
+    if (sendPending) submit();
+    sendPending = false;
+  });
+  return () => {
+    if (composing) sendPending = true;
+    else submit();
+  };
+}
+
+function fitHeight(textarea: HTMLTextAreaElement): void {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${Math.min(textarea.scrollHeight, COMPOSER_MAX_PX)}px`;
 }
 
 function createReplyButton(onReply: () => void) {

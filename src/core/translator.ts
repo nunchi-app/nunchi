@@ -29,31 +29,43 @@ const DETAIL_MAX = 120;
 
 export async function translateStream(req: TranslateRequest): Promise<string> {
   const controller = new AbortController();
-  const timeout = new Error('idle timeout'); // private abort reason: tells a timeout apart from a caller abort
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const restartTimer = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => controller.abort(timeout), IDLE_TIMEOUT_MS);
-  };
-  const forwardAbort = () => controller.abort(req.signal?.reason);
-  if (req.signal?.aborted) forwardAbort();
-  req.signal?.addEventListener('abort', forwardAbort, { once: true });
-  restartTimer();
+  const idle = idleTimer(controller);
+  const unlink = forwardAbort(req.signal, controller);
   try {
     const response = await post(req, controller.signal);
     if (!response.ok) throw new TranslateError(errorKindFor(response.status), await detailOf(response));
     return await readStream(response, controller.signal, (text) => {
-      restartTimer();
+      idle.restart();
       req.onDelta?.(text);
     });
   } catch (err) {
     // An HTTP error already found keeps its kind even if reading its body then timed out.
-    if (!(err instanceof TranslateError) && controller.signal.reason === timeout) throw new TranslateError('timeout');
+    if (!(err instanceof TranslateError) && idle.fired()) throw new TranslateError('timeout');
     throw err;
   } finally {
-    clearTimeout(timer);
-    req.signal?.removeEventListener('abort', forwardAbort);
+    idle.stop();
+    unlink();
   }
+}
+
+/** Aborts after IDLE_TIMEOUT_MS without new content; `fired()` tells a timeout apart from a caller abort. */
+function idleTimer(controller: AbortController) {
+  const reason = new Error('idle timeout');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const restart = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(reason), IDLE_TIMEOUT_MS);
+  };
+  restart();
+  return { restart, stop: () => clearTimeout(timer), fired: () => controller.signal.reason === reason };
+}
+
+function forwardAbort(signal: AbortSignal | undefined, controller: AbortController): () => void {
+  if (!signal) return () => undefined;
+  const forward = () => controller.abort(signal.reason);
+  if (signal.aborted) forward();
+  signal.addEventListener('abort', forward, { once: true });
+  return () => signal.removeEventListener('abort', forward);
 }
 
 async function post(req: TranslateRequest, signal: AbortSignal): Promise<Response> {
@@ -78,26 +90,32 @@ interface StreamState {
 async function readStream(response: Response, signal: AbortSignal, onDelta: (text: string) => void): Promise<string> {
   if (!response.body) throw new TranslateError('empty');
   const reader = response.body.getReader();
-  const decoder = new TextDecoder(); // stream mode keeps multi-byte characters intact across chunks
-  const parser = createSseParser();
   const state: StreamState = { text: '', complete: false };
-  const apply = (events: SseEvent[]) => events.forEach((e) => applyEvent(state, e, onDelta));
   try {
-    while (!parser.done && !state.complete) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      apply(parser.push(decoder.decode(value, { stream: true })));
-    }
-    apply(parser.push(decoder.decode()));
-    apply(parser.flush());
+    await pump(reader, (events) => events.forEach((e) => applyEvent(state, e, onDelta)), () => state.complete);
   } catch (err) {
     throw err instanceof TranslateError || signal.aborted ? err : new TranslateError('network');
   } finally {
     reader.cancel().catch(() => undefined); // frees the connection; nothing to report after we are done
   }
-  if (!state.complete) throw new TranslateError(state.text.trim() ? 'network' : 'empty');
-  if (!state.text.trim()) throw new TranslateError('empty');
-  return state.text;
+  return finalText(state);
+}
+
+/** Feeds decoded chunks to the SSE parser until the stream completes or ends. */
+async function pump(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  apply: (events: SseEvent[]) => void,
+  complete: () => boolean,
+): Promise<void> {
+  const decoder = new TextDecoder(); // stream mode keeps multi-byte characters intact across chunks
+  const parser = createSseParser();
+  while (!parser.done && !complete()) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    apply(parser.push(decoder.decode(value, { stream: true })));
+  }
+  apply(parser.push(decoder.decode()));
+  apply(parser.flush());
 }
 
 function applyEvent(state: StreamState, event: SseEvent, onDelta: (text: string) => void): void {
@@ -115,6 +133,13 @@ function applyEvent(state: StreamState, event: SseEvent, onDelta: (text: string)
     case 'done':
       state.complete = true;
   }
+}
+
+/** A stream that ended before completing never yields half a sentence. */
+function finalText(state: StreamState): string {
+  if (!state.complete) throw new TranslateError(state.text.trim() ? 'network' : 'empty');
+  if (!state.text.trim()) throw new TranslateError('empty');
+  return state.text;
 }
 
 function temperatureFor(baseUrl: string): { temperature?: number } {

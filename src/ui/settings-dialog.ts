@@ -50,11 +50,8 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   });
   cancel.addEventListener('click', () => dialog.close());
   f.inputs.apiKey.addEventListener('input', () => (keyReentered = true));
-  // The saved key belongs to the saved host: changing the host empties the field instead of carrying the key over.
   f.inputs.baseUrl.addEventListener('input', () => {
-    const movedHost = originOf(f.inputs.baseUrl.value) !== originOf(saved.baseUrl);
-    if (!movedHost || !saved.apiKey || f.inputs.apiKey.value !== saved.apiKey) return;
-    f.inputs.apiKey.value = '';
+    if (!clearKeyOnHostChange(f.inputs, saved)) return;
     keyReentered = false;
     error.textContent = 'Enter the API key for the new provider.';
   });
@@ -153,6 +150,14 @@ function createFields() {
       };
     },
   };
+}
+
+/** The saved key belongs to the saved host: a new host empties the field instead of carrying the key over. */
+function clearKeyOnHostChange(inputs: { apiKey: HTMLInputElement; baseUrl: HTMLInputElement }, saved: Settings): boolean {
+  const movedHost = originOf(inputs.baseUrl.value) !== originOf(saved.baseUrl);
+  if (!movedHost || !saved.apiKey || inputs.apiKey.value !== saved.apiKey) return false;
+  inputs.apiKey.value = '';
+  return true;
 }
 
 const originOf = (url: string) => {
