@@ -26,27 +26,22 @@ export const DEFAULT_SETTINGS: Settings = {
   textScale: 1,
 };
 
-/** Normalized https base URL without credentials, query, hash or trailing slashes; null if unacceptable. */
-export function validateBaseUrl(raw: string): string | null {
+/** `raw` as a URL of exactly `protocol`, without credentials, query, hash or trailing slashes; null if unacceptable. */
+function normalizeUrl(raw: string, protocol: 'https:' | 'wss:'): string | null {
   try {
     const url = new URL(raw.trim());
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
-    return url.origin + url.pathname.replace(/\/+$/, '');
+    if (url.protocol !== protocol || url.username || url.password || url.search || url.hash) return null;
+    return `${protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
   } catch {
     return null;
   }
 }
 
-/** Normalized wss:// address (the PWA is https, so plain ws:// would be blocked); null if unacceptable. */
-export function validateWsUrl(raw: string): string | null {
-  try {
-    const url = new URL(raw.trim());
-    if (url.protocol !== 'wss:' || url.username || url.password || url.search || url.hash) return null;
-    return url.origin.replace(/^https:/, 'wss:') + url.pathname.replace(/\/+$/, '');
-  } catch {
-    return null;
-  }
-}
+/** Normalized https base URL for the translation API. */
+export const validateBaseUrl = (raw: string): string | null => normalizeUrl(raw, 'https:');
+
+/** Normalized wss:// address for nunchi-ears (the PWA is https, so plain ws:// would be blocked). */
+export const validateWsUrl = (raw: string): string | null => normalizeUrl(raw, 'wss:');
 
 export interface SettingsError {
   field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken';

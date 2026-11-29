@@ -27,16 +27,12 @@ export class ListenController {
     return this.state;
   }
 
-  async start(): Promise<void> {
-    if (this.state !== 'off' && this.state !== 'failed') return;
-    this.attempts = 0;
-    await this.connect('connecting');
+  start(): Promise<void> {
+    return this.begin(['off', 'failed']);
   }
 
-  async resume(): Promise<void> {
-    if (this.state !== 'paused') return;
-    this.attempts = 0;
-    await this.connect('connecting');
+  resume(): Promise<void> {
+    return this.begin(['paused']);
   }
 
   pause(reason: string): void {
@@ -46,6 +42,12 @@ export class ListenController {
 
   stop(): void {
     this.halt('off');
+  }
+
+  private async begin(allowedFrom: readonly ListenState[]): Promise<void> {
+    if (!allowedFrom.includes(this.state)) return;
+    this.attempts = 0;
+    await this.connect('connecting');
   }
 
   private async connect(state: 'connecting' | 'reconnecting'): Promise<void> {
