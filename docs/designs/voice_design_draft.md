@@ -63,9 +63,11 @@ interface ListenEngine {
 interface ListenOptions { languages: string[]; maxSpeakers: number }
 ```
 
-**Router.** `role` decides when present (`owner` → side A, `other` → side B). Without a
-role: `language === langB` → side B, otherwise side A. So the owner saying "네" is still
-the owner once their voice cluster is known.
+**Router.** The spoken language decides: `language === langB` → side B (family), anything
+else → side A (owner). `role` stays informational. (Revised after a live run: a speaker
+cluster that wrongly held two people made Korean family speech look like the owner's,
+hiding it from the owner. Language routing fails gently: the owner saying "네" shows as a
+family turn.)
 
 **Allowed languages** = `langB` plus the owner's spoken languages. A new setting, "I speak"
 (defaults to `langA`), lets the owner add Turkish next to English. The default set has two

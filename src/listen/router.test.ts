@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { allowedLanguages, route } from './router';
 
 describe('route', () => {
-  it("follows the engine's role when it has one", () => {
-    expect(route({ role: 'owner', language: 'ko' }, 'ko')).toBe('a'); // the owner saying 네
-    expect(route({ role: 'other', language: 'en' }, 'ko')).toBe('b');
+  it('sends the guest language to the family side and anything else to the owner', () => {
+    expect(route({ language: 'ko' }, 'ko')).toBe('b');
+    expect(route({ language: 'en' }, 'ko')).toBe('a');
+    expect(route({ language: 'tr' }, 'ko')).toBe('a');
   });
 
-  it('falls back to the language: the guest language is family, anything else is the owner', () => {
-    expect(route({ role: null, language: 'ko' }, 'ko')).toBe('b');
-    expect(route({ role: null, language: 'tr' }, 'ko')).toBe('a');
+  it("ignores the engine's role, so a wrong speaker cluster cannot hide family speech from the owner", () => {
+    const segment = { role: 'owner' as const, language: 'ko' };
+    expect(route(segment, 'ko')).toBe('b');
   });
 });
 
