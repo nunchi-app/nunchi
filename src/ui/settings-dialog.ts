@@ -1,11 +1,14 @@
 import { LANGUAGES } from '../core/languages';
-import { DEFAULT_SETTINGS, type SettingsError } from '../core/storage';
+import { DEFAULT_SETTINGS, validateBaseUrl, type SettingsError } from '../core/storage';
 import { TEXT_SCALES, type Settings, type TextScale } from '../core/types';
-import { h } from './dom';
+import { h, setAttrs } from './dom';
 
 export interface SettingsHandlers {
-  /** null = saved; 'cancelled' = the user backed out of a confirm; otherwise the error to show. */
-  onSave(next: Settings): SettingsError | 'cancelled' | null;
+  /**
+   * null = saved; 'cancelled' = the user backed out of a confirm; otherwise the error to show.
+   * `keyReentered`: the key field was typed into since the dialog opened or the host changed.
+   */
+  onSave(next: Settings, keyReentered: boolean): SettingsError | 'cancelled' | null;
   onClear(): void;
 }
 
@@ -20,6 +23,9 @@ const SCENE_PLACEHOLDER =
 
 export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
   const f = createFields();
+  let saved: Settings = DEFAULT_SETTINGS;
+  let keyReentered = false;
+  const title = h('h2', { class: 'settings__title', tabindex: '-1' }, 'Settings');
   const notice = h('p', { class: 'settings__notice', hidden: true });
   const error = h('p', { class: 'settings__error', role: 'alert' });
   const clear = h('button', { type: 'button', class: 'settings__clear' }, 'Clear conversation');
@@ -28,7 +34,7 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   const form = h(
     'form',
     { class: 'settings', novalidate: true },
-    h('h2', { class: 'settings__title' }, 'Settings'),
+    title,
     notice,
     ...f.layout,
     error,
@@ -38,11 +44,20 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const result = handlers.onSave(f.read());
+    const result = handlers.onSave(f.read(), keyReentered);
     if (result === null) dialog.close();
     else if (result !== 'cancelled') showError(result);
   });
   cancel.addEventListener('click', () => dialog.close());
+  f.inputs.apiKey.addEventListener('input', () => (keyReentered = true));
+  // The saved key belongs to the saved host: changing the host empties the field instead of carrying the key over.
+  f.inputs.baseUrl.addEventListener('input', () => {
+    const movedHost = originOf(f.inputs.baseUrl.value) !== originOf(saved.baseUrl);
+    if (!movedHost || !saved.apiKey || f.inputs.apiKey.value !== saved.apiKey) return;
+    f.inputs.apiKey.value = '';
+    keyReentered = false;
+    error.textContent = 'Enter the API key for the new provider.';
+  });
   clear.addEventListener('click', () => {
     if (!window.confirm('Clear the whole conversation on this device?')) return;
     handlers.onClear();
@@ -52,13 +67,22 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   const showError = (err: SettingsError) => {
     error.textContent = err.message;
     if (err.field === 'baseUrl') f.advanced.open = true;
+    if (err.field === 'apiKey') {
+      f.inputs.apiKey.value = ''; // a paste must replace a rejected key, never append to it
+      keyReentered = false;
+    }
     f.inputs[err.field].focus();
   };
 
   return {
     root: dialog,
     open(settings, message) {
+      saved = settings;
+      keyReentered = false;
       f.fill(settings);
+      // Focus a text field only when the key is missing: otherwise the keyboard would cover the dialog.
+      setAttrs(f.inputs.apiKey, { autofocus: !settings.apiKey });
+      setAttrs(title, { autofocus: Boolean(settings.apiKey) });
       error.textContent = '';
       notice.textContent = message ?? '';
       notice.hidden = !message;
@@ -130,6 +154,11 @@ function createFields() {
     },
   };
 }
+
+const originOf = (url: string) => {
+  const valid = validateBaseUrl(url);
+  return valid ? new URL(valid).origin : url.trim();
+};
 
 function languageSelect(name: string): HTMLSelectElement {
   return h('select', { name }, ...LANGUAGES.map((l) => h('option', { value: l.code }, l.endonym)));

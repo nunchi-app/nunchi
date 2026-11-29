@@ -86,6 +86,25 @@ describe('table mode', () => {
     expect(bubbles('b').at(-1)!.querySelector('.bubble__original')!.textContent).toBe('Hello, nice to meet you');
   });
 
+  it('moves focus into the new writer pane when the halves swap', () => {
+    seed();
+    mountApp(root);
+    const reply = button(pane('b'), '답장하기')!;
+    reply.focus();
+    reply.click();
+    expect(document.activeElement).toBe(pane('b'));
+  });
+
+  it('announces a translation once, when it settles, instead of every streamed piece', async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(ok('안녕하세요'));
+    mountApp(root);
+    expect(pane('b').querySelector('[aria-live]:not([role="status"])')).toBeNull();
+    send('a', 'Hello');
+    await vi.waitFor(() => expect(pane('b').querySelector('.sr-only')!.textContent).toBe('안녕하세요'));
+    expect(pane('a').querySelector('.sr-only')!.textContent).toBe('');
+  });
+
   it('lets the guest take the bottom by tapping reply, then translates their Korean into English', async () => {
     seed();
     fetchMock.mockResolvedValueOnce(ok('Yes, I am fine.'));
@@ -262,6 +281,65 @@ describe('settings', () => {
     button(dialog(), 'Clear conversation')!.click();
     expect(bubbles('a')).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem('nunchi.conversation.v1')!)).toEqual([]);
+  });
+
+  it('clears the saved key when the API host changes, so the old key never goes to the new host', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.openai.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    expect(field<HTMLInputElement>('apiKey').value).toBe('');
+
+    const apiKey = field<HTMLInputElement>('apiKey');
+    apiKey.value = 'sk-openai';
+    apiKey.dispatchEvent(new Event('input'));
+    dialog().querySelector('form')!.requestSubmit();
+
+    expect(dialog().open).toBe(false);
+    const saved = JSON.parse(localStorage.getItem('nunchi.settings.v1')!);
+    expect([saved.baseUrl, saved.apiKey]).toEqual(['https://api.openai.com/v1', 'sk-openai']);
+  });
+
+  it('accepts the same key on the new host once it was typed again', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.openai.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    const apiKey = field<HTMLInputElement>('apiKey');
+    apiKey.value = 'sk-test';
+    apiKey.dispatchEvent(new Event('input'));
+    dialog().querySelector('form')!.requestSubmit();
+    expect(dialog().open).toBe(false);
+  });
+
+  it('clears the key field when it rejects the key', () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const apiKey = field<HTMLInputElement>('apiKey');
+    apiKey.value = 'sk-한글';
+    apiKey.dispatchEvent(new Event('input'));
+    dialog().querySelector('form')!.requestSubmit();
+    expect(dialog().open).toBe(true);
+    expect(apiKey.value).toBe('');
+  });
+
+  it('focuses the key field only when there is no key yet, so the keyboard does not cover the dialog', () => {
+    seed({ apiKey: '' });
+    mountApp(root);
+    expect(field('apiKey').hasAttribute('autofocus')).toBe(true);
+    dialog().close();
+    localStorage.clear();
+    seed();
+    document.body.replaceChildren(root);
+    mountApp(root);
+    openSettings();
+    expect(field('apiKey').hasAttribute('autofocus')).toBe(false);
+    expect(dialog().querySelector('h2')!.hasAttribute('autofocus')).toBe(true);
   });
 
   it('applies the rotate and text-size settings to the table', () => {

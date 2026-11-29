@@ -46,7 +46,10 @@ class NunchiApp {
       onOpenSettings: () => this.openSettings(),
     };
     this.panes = { a: createPane('a', handlers), b: createPane('b', handlers) };
-    this.dialog = createSettingsDialog({ onSave: (next) => this.save(next), onClear: () => this.clear() });
+    this.dialog = createSettingsDialog({
+      onSave: (next, keyReentered) => this.save(next, keyReentered),
+      onClear: () => this.clear(),
+    });
     this.queue = createSerialQueue((id, signal) => this.translate(id, signal));
   }
 
@@ -74,8 +77,10 @@ class NunchiApp {
   }
 
   private reply(side: SideId): void {
+    (document.activeElement as HTMLElement | null)?.blur(); // the tapped button is about to be hidden
     this.writer = side;
     this.applyLayout();
+    this.panes[side].focus(); // not the textarea: that would open the keyboard before the phone is turned
     fadeIn(this.panes.a.root, this.panes.b.root);
   }
 
@@ -107,8 +112,8 @@ class NunchiApp {
     }
   }
 
-  private save(next: Settings): SettingsError | 'cancelled' | null {
-    const error = validateSettings(this.settings, next);
+  private save(next: Settings, keyReentered: boolean): SettingsError | 'cancelled' | null {
+    const error = validateSettings(this.settings, next, keyReentered);
     if (error) return error;
     const languagesChanged = next.langA !== this.settings.langA || next.langB !== this.settings.langB;
     if (languagesChanged && this.messages.length > 0 && !window.confirm(LANGUAGE_CHANGE)) return 'cancelled';

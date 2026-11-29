@@ -61,6 +61,15 @@
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 html,
 body {
   margin: 0;
@@ -155,7 +164,7 @@ textarea {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  opacity: 0.72;
+  opacity: 0.9; /* muted by opacity, kept ≥ 4.5:1 on the celadon half */
 }
 
 .table:not([data-flip='true']) .pane[data-position='top'] .pane__header {
@@ -224,7 +233,6 @@ textarea {
   font-size: calc(1rem * var(--scale)) !important;
   font-weight: 400 !important;
   font-style: italic;
-  opacity: 0.7;
   animation: waiting 1.4s ease-in-out infinite;
 }
 
@@ -234,7 +242,7 @@ textarea {
   border-top: 1px solid var(--line);
   font-size: calc(0.875rem * var(--scale));
   line-height: 1.4;
-  opacity: 0.68;
+  opacity: 0.85;
   white-space: pre-wrap;
 }
 
@@ -389,7 +397,7 @@ textarea {
 
 .composer textarea::placeholder {
   color: inherit;
-  opacity: 0.55;
+  opacity: 0.7;
 }
 
 .composer__send {
@@ -411,6 +419,11 @@ textarea {
 
 .composer__send:active {
   transform: scale(0.95);
+}
+
+/* The keyboard covers the home indicator: its safe-area padding would only leave a dead strip. */
+:root[data-keyboard='open'] .composer {
+  padding-bottom: 0.625rem;
 }
 
 .composer__hint {
@@ -639,7 +652,7 @@ textarea {
 
 @keyframes waiting {
   50% {
-    opacity: 0.35;
+    opacity: 0.8;
   }
 }
 

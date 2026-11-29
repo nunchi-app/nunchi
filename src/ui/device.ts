@@ -1,5 +1,7 @@
 type Stop = () => void;
 
+const KEYBOARD_PX = 100; // a visual viewport this much shorter than the window means the soft keyboard is up
+
 /**
  * Sizes the app to the visual viewport, so the on-screen keyboard shrinks the table
  * instead of iOS panning the top half off screen.
@@ -10,6 +12,7 @@ export function trackVisualViewport(target: HTMLElement = document.documentEleme
   const update = () => {
     target.style.setProperty('--vvh', `${viewport.height}px`);
     target.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
+    target.dataset.keyboard = window.innerHeight - viewport.height > KEYBOARD_PX ? 'open' : 'closed';
   };
   update();
   viewport.addEventListener('resize', update);

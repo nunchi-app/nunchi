@@ -17,20 +17,25 @@ export interface Pane {
   setPosition(position: 'top' | 'bottom'): void;
   render(messages: readonly Message[], streaming: ReadonlyMap<string, string>): void;
   update(message: Message, streaming?: string): void;
+  focus(): void;
 }
 
 const MAX_LENGTH = 2_000;
 const STICKY_PX = 96; // follow new messages only if the reader was already near the end
+const COMPOSER_MAX_PX = 128;
 
 export function createPane(side: SideId, handlers: PaneHandlers): Pane {
   let lang = language('en');
   let otherCode = 'en';
   const items = new Map<string, HTMLLIElement>();
   const header = h('header', { class: 'pane__header' });
-  const log = h('ol', { class: 'pane__log', 'aria-live': 'polite' });
+  // Not aria-live: streaming rebuilds bubbles many times. Settled messages are announced once via `status`.
+  const log = h('ol', { class: 'pane__log' });
+  const status = h('p', { class: 'sr-only', role: 'status' });
   const composer = createComposer((text) => handlers.onSend(side, text));
   const reply = createReplyButton(() => handlers.onReply(side));
-  const root = h('section', { class: 'pane', 'data-side': side }, header, log, composer.form, reply.root);
+  const root = h('section', { class: 'pane', 'data-side': side, tabindex: '-1' }, header, log, composer.form, reply.root, status);
+  let stick = true;
 
   const context = (streaming?: string): BubbleContext => ({
     side,
@@ -41,7 +46,13 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
     onOpenSettings: handlers.onOpenSettings,
   });
   const nearEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < STICKY_PX;
-  const scrollToEnd = () => (log.scrollTop = log.scrollHeight);
+  const scrollToEnd = () => {
+    log.scrollTop = log.scrollHeight;
+    stick = true;
+  };
+  log.addEventListener('scroll', () => (stick = nearEnd()), { passive: true });
+  // The keyboard opening or the halves swapping shrinks the log; keep the newest message in view.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => stick && scrollToEnd()).observe(log);
 
   return {
     root,
@@ -71,17 +82,27 @@ export function createPane(side: SideId, handlers: PaneHandlers): Pane {
       scrollToEnd();
     },
     update(message, streaming) {
-      const follow = nearEnd();
       const existing = items.get(message.id);
+      const settled = existing?.dataset.status === 'pending' && message.status !== 'pending';
       const li = renderBubble(existing ?? h('li'), message, context(streaming));
       if (!existing) {
         items.set(message.id, li);
         log.append(li);
       }
-      if (follow || !existing) scrollToEnd();
+      if (stick || !existing) scrollToEnd();
+      if (settled && (message.from !== side || message.status === 'error')) status.textContent = announcement(li);
+    },
+    focus() {
+      root.focus({ preventScroll: true });
     },
   };
 }
+
+const announcement = (li: HTMLElement) =>
+  (li.querySelector('.bubble__status') ?? li.querySelector('.bubble__text'))?.textContent ?? '';
+
+// shortcut: iOS before Safari 26 and Firefox lack `field-sizing`; grow the box from JS there. Drop when they catch up.
+const needsAutoGrow = () => !(typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'));
 
 function createComposer(onSend: (text: string) => void) {
   const textarea = h('textarea', { name: 'message', rows: '1', maxlength: String(MAX_LENGTH), enterkeyhint: 'send' });
@@ -92,12 +113,18 @@ function createComposer(onSend: (text: string) => void) {
   let composing = false;
   let sendAfterComposition = false;
 
-  const updateHint = () => (hint.hidden = !needsKeyboardHint(code, textarea.value));
+  const autoGrow = needsAutoGrow();
+  const onInput = () => {
+    hint.hidden = !needsKeyboardHint(code, textarea.value);
+    if (!autoGrow) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, COMPOSER_MAX_PX)}px`;
+  };
   const submit = () => {
     const text = textarea.value.trim();
     if (!text) return;
     textarea.value = '';
-    updateHint();
+    onInput();
     onSend(text);
   };
 
@@ -115,7 +142,7 @@ function createComposer(onSend: (text: string) => void) {
       submit();
     }
   });
-  textarea.addEventListener('input', updateHint);
+  textarea.addEventListener('input', onInput);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (composing) sendAfterComposition = true;
@@ -131,7 +158,7 @@ function createComposer(onSend: (text: string) => void) {
       textarea.setAttribute('aria-label', l.ui.placeholder);
       send.textContent = l.ui.send;
       hint.textContent = l.keyboardHint?.text ?? '';
-      updateHint();
+      onInput();
     },
   };
 }

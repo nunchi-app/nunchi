@@ -33,6 +33,18 @@ describe('trackVisualViewport', () => {
     expect(target.style.getPropertyValue('--vv-top')).toBe('120px');
   });
 
+  it('flags when the on-screen keyboard takes a large part of the screen', () => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+    stub(window, 'visualViewport', viewport);
+    const target = document.createElement('div');
+    stops.push(trackVisualViewport(target));
+    expect(target.dataset.keyboard).toBe('closed');
+
+    viewport.height = window.innerHeight - 300;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(target.dataset.keyboard).toBe('open');
+  });
+
   it('leaves the CSS fallback alone when the browser has no visualViewport', () => {
     const target = document.createElement('div');
     trackVisualViewport(target);
