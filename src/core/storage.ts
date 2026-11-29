@@ -32,13 +32,32 @@ export interface SettingsError {
   message: string;
 }
 
-export function validateSettings(prev: Settings, next: Settings): SettingsError | null {
+// Printable ASCII only: anything else cannot travel in an HTTP header and fails as a confusing network error.
+const SENDABLE_KEY = /^[\x21-\x7E]*$/;
+
+/**
+ * `keyReentered`: the owner typed into the key field after changing the host, so the
+ * same key on the new host is a deliberate choice rather than a leftover.
+ */
+export function validateSettings(prev: Settings, next: Settings, keyReentered = false): SettingsError | null {
   const baseUrl = validateBaseUrl(next.baseUrl);
   if (!baseUrl) return { field: 'baseUrl', message: 'Use an https:// address without a query or password.' };
   if (next.langA === next.langB) return { field: 'langB', message: 'Pick two different languages.' };
-  const movedHost = new URL(baseUrl).origin !== new URL(prev.baseUrl).origin;
-  if (movedHost && prev.apiKey !== '' && next.apiKey === prev.apiKey) {
+  if (!SENDABLE_KEY.test(next.apiKey)) {
+    return { field: 'apiKey', message: 'Paste the key again: it contains spaces, non-Latin letters or invisible characters.' };
+  }
+  return movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null;
+}
+
+const movedHost = (prev: Settings, baseUrl: string) => new URL(baseUrl).origin !== new URL(prev.baseUrl).origin;
+
+function hostMoveError(oldKey: string, newKey: string, keyReentered: boolean): SettingsError | null {
+  if (oldKey === '') return null;
+  if (newKey === oldKey && !keyReentered) {
     return { field: 'apiKey', message: 'Enter the API key for the new provider. Your old key is not sent there.' };
+  }
+  if (newKey !== oldKey && newKey.includes(oldKey)) {
+    return { field: 'apiKey', message: 'The old key is still in the field. Clear it and paste only the new key.' };
   }
   return null;
 }

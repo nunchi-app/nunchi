@@ -65,9 +65,18 @@ describe('loadSettings / saveSettings', () => {
     expect(loadSettings(throwingStorage())).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('round-trips valid settings', () => {
+  it('round-trips valid settings, every field different from the default', () => {
     const storage = memoryStorage();
-    const settings: Settings = { ...DEFAULT_SETTINGS, apiKey: 'sk-1', langA: 'tr', scene: 'dinner', textScale: 1.5 };
+    const settings: Settings = {
+      apiKey: 'sk-1',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      langA: 'tr',
+      langB: 'en',
+      scene: 'dinner',
+      flipTop: false,
+      textScale: 1.25,
+    };
     expect(saveSettings(settings, storage)).toBe(true);
     expect(loadSettings(storage)).toEqual(settings);
   });
@@ -85,6 +94,16 @@ describe('loadSettings / saveSettings', () => {
       extra: true,
     };
     expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(raw) }))).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('keeps valid fields when another field is invalid', () => {
+    const raw = { ...DEFAULT_SETTINGS, apiKey: 'sk-1', model: 'm', flipTop: false, textScale: 3 };
+    expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(raw) }))).toEqual({
+      ...DEFAULT_SETTINGS,
+      apiKey: 'sk-1',
+      model: 'm',
+      flipTop: false,
+    });
   });
 
   it('resets both languages when they are the same', () => {
@@ -142,6 +161,20 @@ describe('validateSettings', () => {
     const moved = { ...prev, baseUrl: 'https://api.openai.com/v1' };
     expect(validateSettings(prev, moved)?.field).toBe('apiKey');
     expect(validateSettings(prev, { ...moved, apiKey: 'sk-openai' })).toBeNull();
+  });
+
+  it('accepts the same key on a new host when the owner typed it again', () => {
+    const moved = { ...prev, baseUrl: 'https://api.openai.com/v1' };
+    expect(validateSettings(prev, moved, true)).toBeNull();
+  });
+
+  it('rejects the old key with extra text appended on a new host, even when typed', () => {
+    const moved = { ...prev, baseUrl: 'https://evil.example/v1', apiKey: `${prev.apiKey}x` };
+    expect(validateSettings(prev, moved, true)?.field).toBe('apiKey');
+  });
+
+  it.each(['sk-ab\u200bc', 'sk-한글', 'sk ab'])('rejects a key with characters HTTP headers cannot carry: %j', (apiKey) => {
+    expect(validateSettings(prev, { ...prev, apiKey })?.field).toBe('apiKey');
   });
 
   it('does not ask for a key when none was saved before', () => {

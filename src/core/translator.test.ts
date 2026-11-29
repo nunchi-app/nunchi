@@ -98,6 +98,11 @@ describe('translateStream streaming', () => {
     await expect(translateStream(request)).rejects.toMatchObject({ kind: 'network' });
   });
 
+  it('rejects a stream that ends after only keep-alive comments as empty', async () => {
+    vi.stubGlobal('fetch', replying(': keep-alive\n\n'));
+    await expect(translateStream(request)).rejects.toMatchObject({ kind: 'empty' });
+  });
+
   it('rejects a stream with no text as empty', async () => {
     vi.stubGlobal('fetch', replying(DONE));
     await expect(translateStream(request)).rejects.toMatchObject({ kind: 'empty' });
@@ -131,6 +136,12 @@ describe('translateStream errors', () => {
     await expect(translateStream(request)).rejects.toMatchObject({ kind: 'config', detail: 'HTTP 400: Model Not Exist' });
   });
 
+  it('cuts a long provider message to 120 characters', async () => {
+    const body = JSON.stringify({ error: { message: 'x'.repeat(300) } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 400 })));
+    await expect(translateStream(request)).rejects.toMatchObject({ detail: `HTTP 400: ${'x'.repeat(120)}` });
+  });
+
   it('maps a fetch rejection to a network error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     await expect(translateStream(request)).rejects.toEqual(new TranslateError('network'));
@@ -152,6 +163,46 @@ describe('translateStream abort and timeout', () => {
     const pending = translateStream({ ...request, signal: caller.signal });
     caller.abort();
     await expect(pending).rejects.toBe(caller.signal.reason);
+  });
+
+  it('rethrows a caller abort that arrives mid-stream', async () => {
+    vi.stubGlobal('fetch', streamFetch((enqueue) => enqueue(delta('반쯤'))));
+    const caller = new AbortController();
+    const error = await translateStream({ ...request, signal: caller.signal, onDelta: () => caller.abort() }).catch(
+      (e: unknown) => e,
+    );
+    expect(caller.signal.aborted).toBe(true);
+    expect(error).toBe(caller.signal.reason);
+  });
+
+  it('keeps the real HTTP error when its body stalls past the timeout', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init: RequestInit) => {
+        const body = new ReadableStream({
+          start: (c) => init.signal?.addEventListener('abort', () => c.error(init.signal?.reason)),
+        });
+        return Promise.resolve(new Response(body, { status: 401 }));
+      }),
+    );
+    const assertion = expect(translateStream(request)).rejects.toMatchObject({ kind: 'auth' });
+    await vi.advanceTimersByTimeAsync(25_000);
+    await assertion;
+  });
+
+  it('does not count keep-alive comments as progress', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      streamFetch((enqueue) => {
+        const beat = () => enqueue(': keep-alive\n\n');
+        [5_000, 10_000, 15_000, 20_000].forEach((t) => setTimeout(beat, t));
+      }),
+    );
+    const assertion = expect(translateStream(request)).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(25_000);
+    await assertion;
   });
 
   it('times out with no content for 25 s', async () => {

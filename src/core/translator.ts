@@ -47,7 +47,8 @@ export async function translateStream(req: TranslateRequest): Promise<string> {
       req.onDelta?.(text);
     });
   } catch (err) {
-    if (controller.signal.reason === timeout) throw new TranslateError('timeout');
+    // An HTTP error already found keeps its kind even if reading its body then timed out.
+    if (!(err instanceof TranslateError) && controller.signal.reason === timeout) throw new TranslateError('timeout');
     throw err;
   } finally {
     clearTimeout(timer);

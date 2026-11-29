@@ -4,7 +4,7 @@ import type { ChatMessage, Message, Settings } from './types';
 const HISTORY_MAX = 20;
 const HISTORY_BLOCK = 10; // the window moves in blocks so the cached prompt prefix survives most turns
 const HISTORY_CHAR_BUDGET = 6_000;
-const HOLD_BACK = 8;
+const UNFINISHED_TAG = /^\s*\[[^\]\n]*$/u;
 
 /** Identical for every turn of a session: no per-turn values, so the provider's prefix cache hits. */
 export function systemPrompt(settings: Settings): string {
@@ -56,9 +56,11 @@ export function cleanTranslation(raw: string, original: string): string {
   return isWrapped(text) && !isWrapped(original.trim()) ? text.slice(1, -1).trim() : text;
 }
 
-/** What a bubble shows while streaming: nothing until enough has arrived to rule out an echoed tag. */
+/** What a bubble shows while streaming: never a half-received echoed tag or a stray opening quote. */
 export function displayText(partial: string, original: string): string {
-  return partial.length < HOLD_BACK && !partial.includes('\n') ? '' : cleanTranslation(partial, original);
+  if (UNFINISHED_TAG.test(partial)) return '';
+  const text = cleanTranslation(partial, original);
+  return startsWithQuote(text) && !startsWithQuote(original.trim()) ? text.slice(1).trimStart() : text;
 }
 
 function turn(settings: Settings, message: Message): string {
@@ -78,6 +80,8 @@ const QUOTE_PAIRS: readonly [string, string][] = [
   ['「', '」'],
   ['『', '』'],
 ];
+
+const startsWithQuote = (text: string) => QUOTE_PAIRS.some(([open]) => text.startsWith(open));
 
 function isWrapped(text: string): boolean {
   return QUOTE_PAIRS.some(

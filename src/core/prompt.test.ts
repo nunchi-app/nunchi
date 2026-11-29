@@ -111,14 +111,31 @@ describe('cleanTranslation', () => {
     expect(cleanTranslation('"Merhaba"', '"안녕"')).toBe('"Merhaba"');
   });
 
+  it('returns nothing when the reply was only an echoed tag or empty quotes', () => {
+    expect(cleanTranslation('[A→Korean]\n', 'Hello')).toBe('');
+    expect(cleanTranslation('""', 'Hello')).toBe('');
+  });
+
   it('keeps quotes that do not wrap the whole text', () => {
     expect(cleanTranslation('He said "hi" to me', 'x')).toBe('He said "hi" to me');
   });
 });
 
 describe('displayText', () => {
-  it('holds back the first few characters so an echoed tag never flashes', () => {
-    expect(displayText('[A→Ko', 'x')).toBe('');
+  it.each(['[', '[A→Ko', '[A→Korea', '[A→Korean', '[B→Englis', '  [A→Turkish'])(
+    'shows nothing while an echoed tag is unfinished: %s',
+    (partial) => {
+      expect(displayText(partial, 'x')).toBe('');
+    },
+  );
+
+  it('drops an opening quote while streaming when the speaker used none', () => {
+    expect(displayText('"안녕하세요, 어머', 'Hello')).toBe('안녕하세요, 어머');
+    expect(displayText('"Merhaba', '"안녕"')).toBe('"Merhaba');
+  });
+
+  it('shows short replies as soon as they arrive', () => {
+    expect(displayText('네', 'Yes')).toBe('네');
   });
 
   it('shows cleaned text once enough has arrived', () => {
