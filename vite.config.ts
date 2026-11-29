@@ -1,18 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
-
-// Any https API (the user picks the provider); the key only ever goes to the base URL they set.
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  'connect-src https:',
-  "img-src 'self' data:",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+import { CSP } from './src/csp';
 
 /** CSP only in production builds: the dev server relies on inline scripts for HMR. */
 function productionCsp(): Plugin {

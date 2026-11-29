@@ -42,6 +42,14 @@ describe('createSerialQueue', () => {
     expect(queue.has('2')).toBe(true);
   });
 
+  it('tells a job that is waiting apart from the one running', async () => {
+    const queue = createSerialQueue(() => new Promise<void>(() => {}));
+    queue.enqueue('1');
+    queue.enqueue('2');
+    await flush();
+    expect([queue.isWaiting('1'), queue.isWaiting('2'), queue.isWaiting('3')]).toEqual([false, true, false]);
+  });
+
   it('keeps going after a job fails, and still reports the failure', async () => {
     const started: string[] = [];
     const reported: unknown[] = [];

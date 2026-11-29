@@ -5,6 +5,8 @@
 export interface SerialQueue {
   enqueue(id: string): void;
   has(id: string): boolean;
+  /** Queued but not started yet. */
+  isWaiting(id: string): boolean;
   /** Aborts the running job and drops the queued ones. */
   clear(): void;
 }
@@ -50,6 +52,7 @@ export function createSerialQueue(worker: Worker, onError: (err: unknown) => voi
       next();
     },
     has,
+    isWaiting: (id) => queued.includes(id),
     clear() {
       queued = [];
       running?.controller.abort();

@@ -12,7 +12,17 @@ export interface UiStrings {
   pleaseWait: string;
   settings: string;
   errors: Record<ErrorKind, string>;
+  listen: string;
+  listening: string;
+  reconnecting: string;
+  paused: string;
+  speaker: string;
+  renameSpeaker: string;
+  /** Why listening stopped; shown on the owner's half only. */
+  listenStopped: Record<ListenStop, string>;
 }
+
+export type ListenStop = 'mic' | 'auth' | 'connect' | 'replaced';
 
 export interface Language {
   code: string; // BCP-47
@@ -42,6 +52,18 @@ export const LANGUAGES: readonly Language[] = [
       retry: 'Retry',
       pleaseWait: 'One moment, please',
       settings: 'Settings',
+      listen: 'Listen',
+      listening: 'Listening',
+      reconnecting: 'Reconnecting…',
+      paused: 'Paused · tap the mic to resume',
+      speaker: 'Speaker',
+      renameSpeaker: 'Name this speaker',
+      listenStopped: {
+        mic: "Microphone blocked. Allow it in the browser's site settings.",
+        auth: 'nunchi-ears rejected the token. Check Settings.',
+        connect: "Can't reach nunchi-ears. Is it running on your Mac?",
+        replaced: 'Listening moved to another device.',
+      },
       errors: {
         auth: 'API key rejected. Check it in Settings.',
         balance: 'Your API balance is empty.',
@@ -72,6 +94,18 @@ export const LANGUAGES: readonly Language[] = [
       retry: 'Tekrar dene',
       pleaseWait: 'Lütfen biraz bekleyin',
       settings: 'Ayarlar',
+      listen: 'Dinle',
+      listening: 'Dinleniyor',
+      reconnecting: 'Yeniden bağlanıyor…',
+      paused: 'Duraklatıldı · devam için mikrofona dokunun',
+      speaker: 'Konuşmacı',
+      renameSpeaker: 'Bu konuşmacıya ad verin',
+      listenStopped: {
+        mic: 'Mikrofon engelli. Tarayıcının site ayarlarından izin verin.',
+        auth: 'nunchi-ears şifreyi reddetti. Ayarları kontrol edin.',
+        connect: "nunchi-ears'a ulaşılamıyor. Mac'inizde çalışıyor mu?",
+        replaced: 'Dinleme başka bir cihaza geçti.',
+      },
       errors: {
         auth: 'API anahtarı reddedildi. Ayarlardan kontrol edin.',
         balance: 'API bakiyeniz bitmiş.',
@@ -107,6 +141,18 @@ export const LANGUAGES: readonly Language[] = [
       retry: '다시 시도',
       pleaseWait: '잠시만 기다려 주세요',
       settings: '설정',
+      listen: '듣기',
+      listening: '듣고 있어요',
+      reconnecting: '다시 연결 중이에요…',
+      paused: '일시 정지됨',
+      speaker: '화자',
+      renameSpeaker: '이 화자의 이름을 입력하세요',
+      listenStopped: {
+        mic: '마이크가 차단되어 있어요. 브라우저 사이트 설정에서 허용해 주세요.',
+        auth: 'nunchi-ears가 토큰을 거부했어요. 설정을 확인해 주세요.',
+        connect: 'nunchi-ears에 연결할 수 없어요. Mac에서 실행 중인지 확인해 주세요.',
+        replaced: '다른 기기에서 듣기를 시작했어요.',
+      },
       errors: {
         auth: 'API 키가 거부되었어요. 설정에서 확인해 주세요.',
         balance: 'API 잔액이 부족해요.',
