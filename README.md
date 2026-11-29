@@ -83,9 +83,10 @@ npm test             # unit + DOM integration tests
 npm run build        # static site in dist/
 ```
 
-The workflow in `.github/workflows/deploy.yml` tests every push and pull request, and
-deploys `main` to GitHub Pages. To turn it on: *Settings → Pages → Source: GitHub
-Actions*. Read the origin note above first.
+The workflow in `.github/workflows/deploy.yml` tests every push and pull request. It
+deploys `main` to GitHub Pages only when the repository variable `PAGES_ENABLED` is
+`true`. To turn it on: *Settings → Pages → Source: GitHub Actions*, then add the variable.
+Read the origin note above first.
 
 Live checks against the real API (politeness, translating questions instead of
 answering them, context carry-over) are skipped unless a key is set:

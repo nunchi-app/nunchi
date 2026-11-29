@@ -287,6 +287,11 @@ provider's `error.message` (first 120 characters) as `detail`.
   "의사예요." → English containing "He" or "Min-jun".
 - Mutation testing (mutator): every function's mutants run against the suite.
   Vite keeps symlinks (`preserveSymlinks`) so the overlay tests the mutant.
+  Score on 2026-11-29: 88% (250 of 284 killed). The 33 survivors are equivalent:
+  `?.` inside code a `try/catch` already guards, `??` → `||` on values that are
+  never falsy, animation keyframes, listener/focus options (`passive`, `once`,
+  `preventScroll`), the `randomUUID` fallback, and guards the UI cannot reach
+  (retrying a message that is not failed).
 - Manual: 375×812 light/dark, swap flow, keyboard open on each side (real iPhone
   home-screen install and Android Chrome before release), Add to Home Screen.
 
