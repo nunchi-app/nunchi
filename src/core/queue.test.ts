@@ -79,6 +79,20 @@ describe('createSerialQueue', () => {
     expect(queue.has('2')).toBe(false);
   });
 
+  it('starts new work right after clear(), even if the aborted job never settles', async () => {
+    const started: string[] = [];
+    const queue = createSerialQueue((id) => {
+      started.push(id);
+      return id === '1' ? new Promise<void>(() => {}) : Promise.resolve();
+    });
+    queue.enqueue('1');
+    await flush();
+    queue.clear();
+    queue.enqueue('3');
+    await flush();
+    expect(started).toEqual(['1', '3']);
+  });
+
   it('accepts new work after clear()', async () => {
     const started: string[] = [];
     const queue = createSerialQueue((id) => {

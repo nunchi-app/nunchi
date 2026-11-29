@@ -42,6 +42,21 @@ const lastText = (side: 'a' | 'b') => bubbles(side).at(-1)?.textContent ?? '';
 const button = (scope: HTMLElement, label: string) =>
   [...scope.querySelectorAll('button')].find((b) => b.textContent?.includes(label) && !b.closest('[hidden]'));
 
+const hang = () =>
+  fetchMock.mockImplementation(
+    (_url: string, init: RequestInit) =>
+      new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+  );
+const failWith = (status: number, message: string) =>
+  new Response(JSON.stringify({ error: { message } }), { status });
+
+function remount() {
+  document.body.replaceChildren();
+  root = document.createElement('main');
+  document.body.append(root);
+  mountApp(root);
+}
+
 function send(side: 'a' | 'b', text: string) {
   const textarea = pane(side).querySelector('textarea')!;
   textarea.value = text;
@@ -163,6 +178,66 @@ describe('errors', () => {
     expect(bubbles('b')).toHaveLength(1);
   });
 
+  it.each([
+    [402, 'Insufficient Balance', 'Your API balance is empty.'],
+    [400, 'Model Not Exist', 'Check the model and base URL in Settings.'],
+  ])('routes HTTP %i to the owner with detail and settings; the guest only waits', async (status, message, cause) => {
+    seed();
+    fetchMock.mockResolvedValueOnce(failWith(status, message));
+    mountApp(root);
+    send('a', 'Hello');
+
+    await vi.waitFor(() => expect(lastText('a')).toContain(cause));
+    const owner = bubbles('a').at(-1)!;
+    expect(owner.querySelector('.bubble__detail')!.textContent).toBe(`HTTP ${status}: ${message}`);
+    expect(button(owner, 'Settings')).toBeTruthy();
+    const guest = bubbles('b').at(-1)!;
+    expect(guest.textContent).toBe('번역하지 못했어요 · 잠시만 기다려 주세요');
+    expect(guest.querySelector('button, .bubble__detail')).toBeNull();
+  });
+
+  it('shows a failed guest message as not delivered on their side, with the cause on the owner side', async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(fail(503));
+    mountApp(root);
+    button(pane('b'), '답장하기')!.click();
+    send('b', '네');
+
+    await vi.waitFor(() => expect(lastText('a')).toContain('The translation service had a problem.'));
+    expect(button(bubbles('a').at(-1)!, 'Retry')).toBeTruthy();
+    expect(button(bubbles('a').at(-1)!, 'Settings')).toBeFalsy();
+    expect(lastText('b')).toContain('전송되지 않았어요');
+    expect(button(bubbles('b').at(-1)!, '다시 시도')).toBeTruthy();
+  });
+
+  it('treats a reply that is only an echoed tag as an empty translation, not a blank bubble', async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(ok('[A→Korean]'));
+    mountApp(root);
+    send('a', 'Hello');
+    await vi.waitFor(() => expect(lastText('a')).toContain('The translation came back empty.'));
+    expect(button(bubbles('b').at(-1)!, '다시 시도')).toBeTruthy();
+  });
+
+  it('retries a failed message in its own place while later messages stay put', async () => {
+    seed();
+    fetchMock
+      .mockResolvedValueOnce(fail(503))
+      .mockResolvedValueOnce(ok('둘'))
+      .mockResolvedValueOnce(ok('하나'));
+    mountApp(root);
+    send('a', 'one');
+    send('a', 'two');
+    await vi.waitFor(() => expect(lastText('b')).toContain('둘'));
+    const firstId = bubbles('b')[0]!.dataset.id;
+
+    button(bubbles('b')[0]!, '다시 시도')!.click();
+
+    await vi.waitFor(() => expect(bubbles('b')[0]!.textContent).toContain('하나'));
+    expect(bubbles('b')[0]!.dataset.id).toBe(firstId);
+    expect(bubbles('b')[1]!.textContent).toContain('둘');
+  });
+
   it('opens settings instead of calling the API when there is no key', async () => {
     seed({ apiKey: '' });
     mountApp(root);
@@ -173,6 +248,36 @@ describe('errors', () => {
 
     await vi.waitFor(() => expect(dialog.open).toBe(true));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('saves a message as soon as it is sent, so a tab closed mid-translation can retry it', () => {
+    seed();
+    hang();
+    mountApp(root);
+    send('a', 'Hello');
+
+    const stored = JSON.parse(localStorage.getItem('nunchi.conversation.v1')!);
+    expect(stored).toMatchObject([{ text: 'Hello', status: 'pending' }]);
+    remount();
+    expect(lastText('a')).toContain('interrupted');
+  });
+
+  it('saves the translation when it settles', async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(ok('안녕하세요'));
+    mountApp(root);
+    send('a', 'Hello');
+    await vi.waitFor(() => expect(lastText('b')).toContain('안녕하세요'));
+    const stored = JSON.parse(localStorage.getItem('nunchi.conversation.v1')!);
+    expect(stored).toMatchObject([{ status: 'done', translation: '안녕하세요' }]);
+  });
+
+  it('shows "translating…" in the reader\'s language while waiting', () => {
+    seed();
+    hang();
+    mountApp(root);
+    send('a', 'Hi');
+    expect(lastText('b')).toBe('번역 중이에요…');
   });
 
   it('brings back a message that was pending at reload as an interrupted error with retry', () => {
@@ -192,6 +297,17 @@ describe('composer', () => {
     textarea.value = '안녕하세';
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
     expect(bubbles('b')).toHaveLength(0);
+  });
+
+  it('does not send on Enter with keyCode 229 (Safari and Android IMEs mid-syllable)', () => {
+    seed();
+    mountApp(root);
+    const textarea = pane('a').querySelector('textarea')!;
+    textarea.value = '안녕하세';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+    Object.defineProperty(enter, 'keyCode', { value: 229 });
+    textarea.dispatchEvent(enter);
+    expect(bubbles('a')).toHaveLength(0);
   });
 
   it('sends on Enter once composition has ended, and keeps Shift+Enter for new lines', async () => {
@@ -261,6 +377,68 @@ describe('settings', () => {
     expect(pane('a').lang).toBe('tr');
     expect(pane('a').querySelector('textarea')!.placeholder).toBe('Mesajınızı yazın');
     expect(dialog().open).toBe(false);
+  });
+
+  it('keeps the languages and the conversation when the owner cancels the language change', () => {
+    seed({}, [{ id: '1', from: 'a', text: 'Hi', translation: '안녕', status: 'done' }]);
+    vi.mocked(window.confirm).mockReturnValue(false);
+    mountApp(root);
+    openSettings();
+    field<HTMLSelectElement>('langA').value = 'tr';
+    dialog().querySelector('form')!.requestSubmit();
+
+    expect(pane('a').lang).toBe('en');
+    expect(bubbles('a')).toHaveLength(1);
+    expect(dialog().open).toBe(true);
+  });
+
+  it('keeps the conversation when the owner cancels Clear', () => {
+    seed({}, [{ id: '1', from: 'a', text: 'Hi', translation: '안녕', status: 'done' }]);
+    vi.mocked(window.confirm).mockReturnValue(false);
+    mountApp(root);
+    openSettings();
+    button(dialog(), 'Clear conversation')!.click();
+    expect(bubbles('a')).toHaveLength(1);
+  });
+
+  it('aborts the translation in flight when the conversation is cleared, and starts the next one fresh', async () => {
+    seed();
+    hang();
+    mountApp(root);
+    send('a', 'Hello');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    openSettings();
+    button(dialog(), 'Clear conversation')!.click();
+
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).signal!.aborted).toBe(true);
+    expect(bubbles('a')).toHaveLength(0);
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(ok('새로'));
+    send('a', 'Again');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user']);
+    await vi.waitFor(() => expect(lastText('b')).toContain('새로'));
+  });
+
+  it('remembers the base URL and rotation across reloads', async () => {
+    seed();
+    mountApp(root);
+    openSettings();
+    const baseUrl = field<HTMLInputElement>('baseUrl');
+    baseUrl.value = 'https://api.openai.com/v1';
+    baseUrl.dispatchEvent(new Event('input'));
+    field<HTMLInputElement>('apiKey').value = 'sk-openai';
+    field<HTMLInputElement>('flipTop').checked = false;
+    dialog().querySelector('form')!.requestSubmit();
+
+    remount();
+    expect(root.dataset.flip).toBe('false');
+    fetchMock.mockResolvedValueOnce(ok('Hi'));
+    send('a', 'Merhaba');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.openai.com/v1/chat/completions');
   });
 
   it('shows a validation error and stays open for a non-https base URL', () => {
