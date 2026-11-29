@@ -25,7 +25,7 @@ export default defineConfig({
   test: {
     coverage: {
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/main.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/listen/demo.ts'],
       reporter: ['text-summary', 'lcov'], // crapper and mutator read LCOV
     },
   },

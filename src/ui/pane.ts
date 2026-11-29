@@ -81,6 +81,9 @@ export function createPane(side: SideId, handlers: PaneHandlers, speakers?: Bubb
       reply.root.hidden = position !== 'top';
     },
     render(messages, streaming) {
+      // A full redraw (load, rename, settings) must not replay every bubble's entry animation.
+      log.dataset.redraw = '';
+      requestAnimationFrame(() => delete log.dataset.redraw);
       items.clear();
       log.replaceChildren(
         ...messages.map((m) => {

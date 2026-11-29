@@ -229,6 +229,10 @@ textarea {
   margin: 0;
 }
 
+.pane__log[data-redraw] > .bubble {
+  animation: none;
+}
+
 .bubble--own {
   align-self: flex-end;
   background: var(--own);

@@ -25,6 +25,17 @@ function setup() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('pane redraws', () => {
+  it('turns entry animations off for a full redraw, then back on for new bubbles', async () => {
+    const { pane } = setup();
+    const log = pane.root.querySelector('ol')!;
+    pane.render([msg('1'), msg('2')], new Map());
+    expect(log.hasAttribute('data-redraw')).toBe(true);
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(log.hasAttribute('data-redraw')).toBe(false);
+  });
+});
+
 describe('pane log follows the newest message', () => {
   it('starts at the end and keeps following growing content', () => {
     const { pane, box } = setup();
