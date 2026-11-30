@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildMessages, cleanTranslation, displayText, historyWindow, systemPrompt } from './prompt';
+import {
+  buildLiveMessages,
+  buildMessages,
+  cleanTranslation,
+  displayText,
+  historyWindow,
+  systemPrompt,
+} from './prompt';
 import type { Message, Settings } from './types';
 
 const settings: Settings = {
@@ -115,6 +122,20 @@ describe('buildMessages', () => {
   it('keeps the system prompt identical across turns so the prefix cache hits', () => {
     const messages = range(5);
     expect(buildMessages(settings, messages, 1)[0]).toEqual(buildMessages(settings, messages, 4)[0]);
+  });
+});
+
+describe('buildLiveMessages', () => {
+  it('reuses the system prompt and history the final at the end would get, then appends the live turn', () => {
+    const live = msg(3, { from: 'b', text: '많이 드세요', status: 'pending', translation: '' });
+    const messages = [...range(3), live];
+    expect(buildLiveMessages(settings, messages.slice(0, -1), live)).toEqual(buildMessages(settings, messages, 3));
+  });
+
+  it('tags the live turn with its speaker name, like the final', () => {
+    const live = msg(1, { speaker: 's:2', status: 'pending', text: '많이 드세요' });
+    expect(buildLiveMessages(settings, [], live, { 's:2': 'Baba' }).at(-1)!.content).toBe('[B:Baba→English]\n많이 드세요');
+    expect(buildLiveMessages(settings, [], live).at(-1)!.content).toBe('[B→English]\n많이 드세요');
   });
 });
 

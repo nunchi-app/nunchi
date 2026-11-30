@@ -1,5 +1,5 @@
 import { language } from './core/languages';
-import { buildMessages, cleanTranslation, displayText } from './core/prompt';
+import { buildLiveMessages, buildMessages, cleanTranslation, displayText } from './core/prompt';
 import { createSerialQueue, type SerialQueue } from './core/queue';
 import { renameSpeaker, type SpeakerNames } from './core/speakers';
 import {
@@ -21,6 +21,7 @@ import { openMicrophone } from './listen/capture';
 import { ListenController, type ListenDeps } from './listen/controller';
 import { EarsEngine } from './listen/ears';
 import { parsePairingLink } from './listen/pairing';
+import { LiveTranslator, type LiveRequest, type LiveResult } from './listen/live-translator';
 import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './listen/present';
 import { allowedLanguages, route } from './listen/router';
 import { coalesce, segmentToMessage } from './listen/turns';
@@ -48,11 +49,13 @@ class NunchiApp {
   private names: SpeakerNames;
   private writer: SideId = 'a';
   private readonly streaming = new Map<string, string>();
+  private readonly seeds = new Map<string, string>(); // a pending bubble's live translation, until the final one catches up
   private readonly live = new Map<string, Segment>();
   private readonly panes: Record<SideId, Pane>;
   private readonly seam: Seam;
   private readonly dialog: SettingsDialog;
   private readonly queue: SerialQueue;
+  private readonly liveTranslator: LiveTranslator;
   private readonly listen: ListenController;
 
   constructor(
@@ -83,6 +86,10 @@ class NunchiApp {
       onClear: () => this.clear(),
     });
     this.queue = createSerialQueue((id, signal) => this.translate(id, signal));
+    this.liveTranslator = new LiveTranslator({
+      translate: (request) => this.translateLive(request),
+      onChange: () => this.renderLive(),
+    });
     this.listen = new ListenController(
       {
         openInput: hooks.openInput ?? (() => openMicrophone()),
@@ -170,6 +177,22 @@ class NunchiApp {
     }
   }
 
+  /** One live caption request: the partial so far, translated like the final it will become. */
+  private async translateLive(request: LiveRequest): Promise<string> {
+    const settings = this.settings; // a request keeps the settings it started with
+    const live = segmentToMessage(request.segment, route(request.segment, settings.langB), request.segment.key);
+    if (!settings.apiKey || !live) return '';
+    const raw = await translateStream({
+      baseUrl: settings.baseUrl,
+      apiKey: settings.apiKey,
+      model: settings.model,
+      messages: buildLiveMessages(settings, this.messages, live, this.names),
+      signal: request.signal,
+      onDelta: (text) => request.onDelta(displayText(text, request.segment.text)),
+    });
+    return cleanTranslation(raw, request.segment.text);
+  }
+
   private toggleListen(): void {
     if (this.settings.engine === 'off') return this.openSettings(CHOOSE_ENGINE);
     const state = this.listen.current;
@@ -184,6 +207,8 @@ class NunchiApp {
     this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui, detail));
     if (state === 'listening' || this.live.size === 0) return;
     this.live.clear(); // open captions belong to a stream that is gone
+    this.liveTranslator.clear();
+    this.seeds.clear();
     this.renderLive();
   }
 
@@ -191,6 +216,7 @@ class NunchiApp {
     if (event.type === 'segment') return this.onSegment(event.segment);
     if (event.type === 'drop') {
       this.live.delete(event.key);
+      this.liveTranslator.drop(event.key);
       return this.renderLive();
     }
     if (event.type === 'speakers') this.mergeSpeakers(event.merge);
@@ -199,21 +225,32 @@ class NunchiApp {
   private onSegment(segment: Segment): void {
     if (!segment.final) {
       this.live.set(segment.key, segment);
+      this.liveTranslator.update(segment);
       return this.renderLive();
     }
+    const seed = this.liveTranslator.finish(segment.key);
     this.live.delete(segment.key);
     this.renderLive();
     const message = segmentToMessage(segment, route(segment, this.settings.langB), newId());
-    if (message) this.addVoice(message);
+    if (message) this.addVoice(message, canSeed(seed, segment.language) ? seed : undefined);
   }
 
   /** A busy table: the same speaker's next sentence joins their message still waiting for translation. */
-  private addVoice(message: Message): void {
+  private addVoice(message: Message, seed?: LiveResult): void {
     const merged = coalesce(this.messages, message, (id) => this.queue.isWaiting(id));
-    if (!merged) return this.add(message);
+    if (!merged) {
+      if (seed) this.rememberSeed(message.id, seed.text); // before the first render, so the bubble never flickers
+      return this.add(message);
+    }
     this.messages = merged;
     this.persist();
     this.renderMessage(merged[merged.length - 1]!.id);
+  }
+
+  /** Shows a live translation in a pending bubble until the final one's first token replaces it. */
+  private rememberSeed(id: string, text: string): void {
+    this.streaming.set(id, text);
+    this.seeds.set(id, text);
   }
 
   /** When the engine merges two labels, a name moves to the surviving label (old messages keep theirs). */
@@ -257,7 +294,9 @@ class NunchiApp {
 
   private clear(): void {
     this.queue.clear();
+    this.liveTranslator.clear();
     this.streaming.clear();
+    this.seeds.clear();
     this.messages = [];
     this.names = {};
     this.live.clear();
@@ -269,6 +308,9 @@ class NunchiApp {
 
   private showStreaming(id: string, text: string): void {
     if (!this.messages.some((m) => m.id === id)) return;
+    const seed = this.seeds.get(id);
+    if (seed !== undefined && text.length < seed.length) return; // the live translation still says more
+    this.seeds.delete(id);
     this.streaming.set(id, text);
     this.renderMessage(id);
   }
@@ -277,6 +319,7 @@ class NunchiApp {
   private replace(next: Message): void {
     if (!this.messages.some((m) => m.id === next.id)) return;
     this.streaming.delete(next.id);
+    this.seeds.delete(next.id);
     this.messages = this.messages.map((m) => (m.id === next.id ? next : m));
     this.persist();
     this.renderMessage(next.id);
@@ -315,10 +358,15 @@ class NunchiApp {
     this.panes.b.update(message, this.streaming.get(id));
   }
 
-  /** Captions still being spoken show on the owner's half only (design §5). */
+  /** Captions still being spoken show on both halves in the reader's language, source under it (design §4). */
   private renderLive(): void {
-    this.panes.a.renderLive(liveEntries(this.live.values(), this.settings.langB, (key) => this.speakerLabel(key)));
-    this.panes.b.renderLive([]);
+    const langB = this.settings.langB;
+    const live = [...this.live.values()];
+    const translation = (key: string) => this.liveTranslator.translation(key);
+    this.panes.a.renderLive(liveEntries(live, 'a', langB, (key) => this.speakerLabel(key), translation));
+    this.panes.b.renderLive(
+      liveEntries(live, 'b', langB, (key) => speakerLabel(key, this.names, language(langB).ui), translation),
+    );
   }
 
   private persist(): void {
@@ -340,6 +388,10 @@ function normalize(next: Settings): Settings {
     speaks: speaks.length > 0 ? speaks : [next.langA],
   };
 }
+
+/** A live translation may seed the final's bubble only when it was for the same language and is not empty. */
+const canSeed = (seed: LiveResult | undefined, language: string): seed is LiveResult =>
+  seed !== undefined && seed.language === language && seed.text.length > 0;
 
 const voiceFields = (m: Message) => ({ ...(m.speaker && { speaker: m.speaker }), ...(m.lang && { lang: m.lang }) });
 const asPending = (m: Message): Message => ({

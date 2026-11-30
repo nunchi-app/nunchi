@@ -1,6 +1,6 @@
 import { language, needsKeyboardHint, type Language } from '../core/languages';
 import type { Message, SideId } from '../core/types';
-import type { LiveEntry } from '../listen/present';
+import { speakerColor, type LiveEntry } from '../listen/present';
 import { renderBubble, type BubbleContext } from './bubble';
 import { h } from './dom';
 
@@ -106,7 +106,7 @@ export function createPane(side: SideId, handlers: PaneHandlers, speakers?: Bubb
       if (announce) status.textContent = announcement(li);
     },
     renderLive(entries) {
-      liveArea.replaceChildren(...entries.map(liveBubble));
+      liveArea.replaceChildren(...entries.map((entry) => liveBubble(entry, lang.code)));
     },
     setListen(text) {
       listen.textContent = text ?? '';
@@ -118,14 +118,31 @@ export function createPane(side: SideId, handlers: PaneHandlers, speakers?: Bubb
   };
 }
 
-function liveBubble(entry: LiveEntry): HTMLLIElement {
+function liveBubble(entry: LiveEntry, lang: string): HTMLLIElement {
   return h(
     'li',
     { class: `bubble bubble--live bubble--${entry.own ? 'own' : 'other'}`, 'data-key': entry.key },
-    entry.label ? h('span', { class: 'bubble__speaker' }, entry.label) : null,
-    h('p', { class: 'bubble__text bubble__text--live', lang: entry.lang }, entry.text),
-    entry.draft ? h('p', { class: 'bubble__draft' }, entry.draft) : null,
+    liveChip(entry),
+    ...liveContent(entry, lang),
   );
+}
+
+/** The same coloured chip as settled bubbles, without the rename hit area (captions are transient). */
+function liveChip(entry: LiveEntry): HTMLElement | null {
+  if (!entry.label) return null;
+  const color = entry.speaker ? ` bubble__speaker--c${speakerColor(entry.speaker)}` : '';
+  return h('span', { class: `bubble__speaker${color}` }, entry.label);
+}
+
+/** The reader's half gets the translation large, with the source small under it; own speech stays as said. */
+function liveContent(entry: LiveEntry, lang: string): HTMLElement[] {
+  if (entry.own || !entry.draft) {
+    return [h('p', { class: 'bubble__text bubble__text--live', lang: entry.lang }, entry.text)];
+  }
+  return [
+    h('p', { class: 'bubble__text bubble__text--live', lang }, entry.draft),
+    h('p', { class: 'bubble__original', lang: entry.lang }, entry.text),
+  ];
 }
 
 /** Keeps a log pinned to its newest message unless the reader scrolled up. */

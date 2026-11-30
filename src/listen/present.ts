@@ -1,13 +1,18 @@
 import type { ListenStop, UiStrings } from '../core/languages';
 import type { SpeakerNames } from '../core/speakers';
+import type { SideId } from '../core/types';
 import { route } from './router';
 import type { ListenState, Segment } from './types';
 
-/** A caption still being spoken, as drawn in the owner's live area. */
+/**
+ * A caption still being spoken, as drawn in both halves' live areas. `text` is the source; `draft`
+ * is the translation into that half's language, once the live translator has one.
+ */
 export interface LiveEntry {
   key: string;
   own: boolean;
   label?: string;
+  speaker?: string;
   text: string;
   draft?: string;
   lang: string;
@@ -45,16 +50,23 @@ export function speakerColor(key: string): number {
   return sum % 6;
 }
 
-export function liveEntries(live: Iterable<Segment>, langB: string, label: (key: string) => string): LiveEntry[] {
+export function liveEntries(
+  live: Iterable<Segment>,
+  side: SideId,
+  langB: string,
+  label: (key: string) => string,
+  translation: (key: string) => string | undefined,
+): LiveEntry[] {
   return [...live].map((segment) => {
-    const own = route(segment, langB) === 'a';
+    const own = route(segment, langB) === side;
+    const draft = own ? undefined : translation(segment.key);
     return {
       key: segment.key,
       own,
-      ...(!own && segment.speaker && { label: label(segment.speaker) }),
+      ...(segment.speaker && { label: label(segment.speaker), speaker: segment.speaker }),
       text: segment.text,
       lang: segment.language,
-      ...(segment.draft && { draft: segment.draft }),
+      ...(draft !== undefined && { draft }),
     };
   });
 }

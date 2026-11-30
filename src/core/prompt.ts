@@ -47,15 +47,42 @@ export function buildMessages(
 ): ChatMessage[] {
   const current = messages[index];
   if (!current) throw new RangeError(`no message at index ${index}`);
+  return [...preamble(settings, messages, index, names), turnMessage(settings, current, names)];
+}
+
+/**
+ * A partial as the last turn. The system prompt and history are the ones its final will get, so the
+ * provider's cached prefix is the same for both (design §4).
+ */
+export function buildLiveMessages(
+  settings: Settings,
+  messages: readonly Message[],
+  current: Message,
+  names: SpeakerNames = {},
+): ChatMessage[] {
+  return [...preamble(settings, messages, messages.length, names), turnMessage(settings, current, names)];
+}
+
+/** The cached prefix: system prompt, then done messages as tagged user/assistant pairs. */
+function preamble(
+  settings: Settings,
+  messages: readonly Message[],
+  index: number,
+  names: SpeakerNames,
+): ChatMessage[] {
   return [
     { role: 'system', content: systemPrompt(settings) },
     ...historyWindow(messages, index).flatMap((m): ChatMessage[] => [
       { role: 'user', content: turn(settings, m, names) },
       { role: 'assistant', content: m.translation },
     ]),
-    { role: 'user', content: turn(settings, current, names) },
   ];
 }
+
+const turnMessage = (settings: Settings, message: Message, names: SpeakerNames): ChatMessage => ({
+  role: 'user',
+  content: turn(settings, message, names),
+});
 
 /** Removes an echoed turn tag and quotes wrapping the whole text, unless the speaker used them. */
 export function cleanTranslation(raw: string, original: string): string {

@@ -76,17 +76,32 @@ describe('liveEntries', () => {
     ...over,
   });
 
-  it("shows family speech with the speaker's label and the owner's own speech as their bubble", () => {
-    const entries = liveEntries([seg({}), seg({ key: 'S1:2', role: 'owner', language: 'en', text: 'so', speaker: 'S1:1' })], 'ko', (k) => `L(${k})`);
-    expect(entries).toEqual([
-      { key: 'S1:1', own: false, label: 'L(S1:2)', text: '그래서', lang: 'ko' },
-      { key: 'S1:2', own: true, text: 'so', lang: 'en' },
+  it('routes each caption per half and labels every speaker on both halves', () => {
+    const live = [seg({}), seg({ key: 'S1:2', role: 'owner', language: 'en', text: 'so', speaker: 'S1:1' })];
+    expect(liveEntries(live, 'a', 'ko', (k) => `L(${k})`, () => undefined)).toEqual([
+      { key: 'S1:1', own: false, label: 'L(S1:2)', speaker: 'S1:2', text: '그래서', lang: 'ko' },
+      { key: 'S1:2', own: true, label: 'L(S1:1)', speaker: 'S1:1', text: 'so', lang: 'en' },
+    ]);
+    expect(liveEntries(live, 'b', 'ko', (k) => `F(${k})`, () => undefined)).toEqual([
+      { key: 'S1:1', own: true, label: 'F(S1:2)', speaker: 'S1:2', text: '그래서', lang: 'ko' },
+      { key: 'S1:2', own: false, label: 'F(S1:1)', speaker: 'S1:1', text: 'so', lang: 'en' },
     ]);
   });
 
-  it('passes a draft on, and leaves the label out when the engine cannot tell who spoke', () => {
-    expect(liveEntries([seg({ speaker: null, draft: 'So…' })], 'ko', () => 'x')).toEqual([
-      { key: 'S1:1', own: false, text: '그래서', lang: 'ko', draft: 'So…' },
+  it('adds the translation only to the half that does not own the speech', () => {
+    const translations: Record<string, string> = { 'S1:1': 'So…' };
+    const translation = (key: string) => translations[key];
+    expect(liveEntries([seg({})], 'a', 'ko', () => 'x', translation)).toEqual([
+      { key: 'S1:1', own: false, label: 'x', speaker: 'S1:2', text: '그래서', lang: 'ko', draft: 'So…' },
+    ]);
+    expect(liveEntries([seg({})], 'b', 'ko', () => 'x', translation)).toEqual([
+      { key: 'S1:1', own: true, label: 'x', speaker: 'S1:2', text: '그래서', lang: 'ko' },
+    ]);
+  });
+
+  it('leaves the label out when the engine cannot tell who spoke', () => {
+    expect(liveEntries([seg({ speaker: null })], 'a', 'ko', () => 'x', () => undefined)).toEqual([
+      { key: 'S1:1', own: false, text: '그래서', lang: 'ko' },
     ]);
   });
 });

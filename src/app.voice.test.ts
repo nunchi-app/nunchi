@@ -130,7 +130,7 @@ describe('Listen button', () => {
 });
 
 describe('captions', () => {
-  it("shows family speech live on the owner's half with a speaker label, and nothing on theirs", async () => {
+  it('shows family speech live on both halves, each with its own speaker label', async () => {
     seed();
     mount();
     await startListening();
@@ -138,12 +138,107 @@ describe('captions', () => {
     expect(live('a')).toHaveLength(1);
     expect(live('a')[0]!.textContent).toContain('Speaker 2');
     expect(live('a')[0]!.textContent).toContain('많이 드세요');
-    expect(live('b')).toHaveLength(0);
+    expect(live('b')).toHaveLength(1);
+    expect(live('b')[0]!.textContent).toContain('화자 2');
+    expect(live('b')[0]!.textContent).toContain('많이 드세요');
+  });
+
+  it("translates a Korean partial into the owner's half while it is spoken, source under it", async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(ok('Please eat a lot.'));
+    mount();
+    await startListening();
+    emit(segment({}));
+
+    await vi.waitFor(() =>
+      expect(live('a')[0]!.querySelector('.bubble__text')!.textContent).toBe('Please eat a lot.'),
+    );
+    expect(live('a')[0]!.querySelector('.bubble__original')!.textContent).toBe('많이 드세요');
+    expect(live('b')[0]!.querySelector('.bubble__text')!.textContent).toBe('많이 드세요');
+    expect(live('b')[0]!.querySelector('.bubble__original')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(body.messages.at(-1).content).toBe('[B→English]\n많이 드세요');
+  });
+
+  it('translates an English partial into Korean on the family half', async () => {
+    seed();
+    fetchMock.mockResolvedValueOnce(ok('잘 먹겠습니다'));
+    mount();
+    await startListening();
+    emit(segment({ key: 'S1:5', speaker: 'S1:1', role: 'owner', language: 'en', text: 'Thank you for the food' }));
+
+    await vi.waitFor(() => expect(live('b')[0]!.querySelector('.bubble__text')!.textContent).toBe('잘 먹겠습니다'));
+    expect(live('b')[0]!.querySelector('.bubble__original')!.textContent).toBe('Thank you for the food');
+    expect(live('a')[0]!.querySelector('.bubble__text')!.textContent).toBe('Thank you for the food');
+  });
+
+  it('keeps the live translation in the pending bubble until the final translation arrives', async () => {
+    seed();
+    let finishFinal!: (response: Response) => void;
+    const final = new Promise<Response>((resolve) => (finishFinal = resolve));
+    fetchMock.mockResolvedValueOnce(ok('Please eat a lot.')).mockReturnValueOnce(final);
+    mount();
+    await startListening();
+    emit(segment({}));
+    await vi.waitFor(() => expect(live('a')[0]!.textContent).toContain('Please eat a lot.'));
+
+    emit(segment({ final: true }));
+    expect(live('a')).toHaveLength(0);
+    const bubble = bubbles('a').at(-1)!;
+    expect(bubble.dataset.status).toBe('pending');
+    expect(bubble.querySelector('.bubble__text')!.textContent).toBe('Please eat a lot.');
+
+    finishFinal(ok('Please eat a lot.'));
+    await vi.waitFor(() => expect(bubble.dataset.status).toBe('done'));
+    expect(bubble.querySelector('.bubble__text')!.textContent).toBe('Please eat a lot.');
+  });
+
+  it('does not seed a final that merges into a waiting message', async () => {
+    seed();
+    fetchMock.mockImplementation(() => new Promise(() => {})); // the first translation never finishes
+    mount();
+    await startListening();
+    emit(segment({ key: 'S1:1', speaker: 'S1:3', text: '내일', final: true }));
+    emit(segment({ key: 'S1:2', speaker: 'S1:2', text: '그래서', final: true }));
+    await flush();
+    expect(bubbles('b')).toHaveLength(2);
+
+    fetchMock.mockResolvedValueOnce(ok('Eat up.'));
+    emit(segment({ key: 'S1:3', speaker: 'S1:2', text: '같이 가요' }));
+    await vi.waitFor(() => expect(live('a')[0]!.textContent).toContain('Eat up.'));
+
+    emit(segment({ key: 'S1:3', speaker: 'S1:2', text: '같이 가요', final: true }));
+    expect(bubbles('b')).toHaveLength(2);
+    expect(bubbles('b').at(-1)!.textContent).toContain('그래서 같이 가요');
+    expect(bubbles('a')).toHaveLength(2);
+    expect(bubbles('a').at(-1)!.textContent).not.toContain('Eat up.');
+    expect(bubbles('a').at(-1)!.querySelector('.bubble__text')!.textContent).toBe('Translating…');
+  });
+
+  it('does not seed a final whose language differs from the partial it followed', async () => {
+    seed();
+    let finishFinal!: (response: Response) => void;
+    const final = new Promise<Response>((resolve) => (finishFinal = resolve));
+    fetchMock.mockResolvedValueOnce(ok('Please eat a lot.')).mockReturnValueOnce(final);
+    mount();
+    await startListening();
+    emit(segment({}));
+    await vi.waitFor(() => expect(live('a')[0]!.textContent).toContain('Please eat a lot.'));
+
+    emit(segment({ language: 'en', text: 'Eat a lot', final: true }));
+    const bubble = bubbles('b').at(-1)!;
+    expect(bubble.dataset.status).toBe('pending');
+    expect(bubble.querySelector('.bubble__text')!.textContent).toBe('번역 중이에요…');
+    expect(bubble.textContent).not.toContain('Please eat a lot.');
+
+    finishFinal(ok('Eat a lot'));
+    await vi.waitFor(() => expect(bubble.dataset.status).toBe('done'));
   });
 
   it('turns a final segment into a translated message, labelled with the speaker', async () => {
     seed();
-    fetchMock.mockResolvedValueOnce(ok('Please eat a lot.'));
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Please eat a lot.'))); // the partial and the final
     mount();
     await startListening();
     emit(segment({}));
@@ -166,22 +261,29 @@ describe('captions', () => {
     expect(bubbles('a').at(-1)!.textContent).toContain('Thank you for the food');
   });
 
-  it('removes a live caption the engine withdraws', async () => {
+  it('removes a live caption the engine withdraws from both halves', async () => {
     seed();
     mount();
     await startListening();
     emit(segment({}));
+    expect(live('b')).toHaveLength(1);
     emit({ type: 'drop', key: 'S1:1' });
     expect(live('a')).toHaveLength(0);
+    expect(live('b')).toHaveLength(0);
   });
 
-  it('clears live captions when listening stops', async () => {
+  it('clears live captions on both halves when listening stops', async () => {
     seed();
+    fetchMock.mockResolvedValueOnce(ok('Please eat a lot.'));
     mount();
     await startListening();
     emit(segment({}));
+    await vi.waitFor(() => expect(live('a')[0]!.textContent).toContain('Please eat a lot.'));
+    expect(live('b')).toHaveLength(1);
+
     listenButton().click();
     expect(live('a')).toHaveLength(0);
+    expect(live('b')).toHaveLength(0);
   });
 
   it('merges a speaker\'s next sentence into their message that is still waiting for translation', async () => {
