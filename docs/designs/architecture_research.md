@@ -1,0 +1,115 @@
+# Architecture research: the best system for live, speaker-aware table translation
+
+Status: research summary, 2026-11-30. Question from the owner: what is the most suitable system for
+uninterrupted, accurate, speaker-aware live translation at a Korean family table (like captioning glasses),
+not bound to DeepSeek or Whisper? Four parallel web-research passes (cloud services, open models, example
+products, speech-to-speech) plus our own measurements (`voice_v3_*`). Vendor numbers are mostly
+self-published; nothing below except our own spikes has been run on the owner's audio.
+
+## 1. What the example products actually do
+
+| Product | Engine | Korean | Latency | Speakers at a table | Mixed languages |
+|---|---|---|---|---|---|
+| Even Realities G2 Translate/Conversate | Cloud via the phone app; vendor not disclosed | yes | "fast", no figures | **no speaker labels** (planned) | not stated |
+| Meta Ray-Ban (Display) | cloud; vendor not stated | live translation added Korean (2026) | not stated | no | not stated |
+| Apple Live Translation (AirPods, iOS 26.1+) | on-device | yes | not stated | two-party only | not stated |
+| Google Gemini Live Translate | Gemini native audio, cloud | 70+ languages | "a few seconds behind the speaker" | no | auto-detects |
+| Timekettle X1/W4 | proprietary, cloud-first, offline Korean | yes | 3–5 s (review) | claims 20 people, unverified | not addressed |
+| XRAI / AirCaps / Captify glasses | Azure, AWS, Deepgram, OpenAI (XRAI) | partly | not stated | paid tiers / experimental | XRAI auto-detect |
+
+Lessons: nobody ships multi-speaker labels plus translation plus code-switching at a table; the
+leaders sit "a few seconds" behind and hide it by **streaming text continuously and revising it**;
+the original is shown next to the translation; a microphone near the talkers (our phone in the middle)
+beats a body-worn one.
+
+## 2. Candidate engines
+
+### Cloud (browser-direct, user's own key)
+
+| Service | Korean | Speaker labels while streaming | ko+en in one sentence | Translation in the stream | Browser temp keys | $/hour |
+|---|---|---|---|---|---|---|
+| **Soniox** (stt-rt-v6) | yes | yes, per token | **yes, per-token language ID** | **yes, ko↔en two-way, starts mid-sentence** | yes (1–3600 s, single use) | 0.18 incl. translation |
+| AssemblyAI 3.7 Realtime | yes | yes, 10+ | yes (claimed) | no | unverified | 0.30 |
+| Deepgram Nova-3 Multilingual | yes | add-on | claimed | no | unverified | ~0.47 |
+| OpenAI gpt-realtime-translate | output ko | no | untested | speech-to-speech, 13 outputs, no Turkish out | yes | ~2.0 |
+| Gemini 3.5 Live Translate (preview) | yes | no | degrades on fast switches | speech-to-speech | yes | ~2.2 |
+| Speechmatics, Google Chirp 3, ElevenLabs Scribe, Azure | weaker fit: no ko+en pack, no streaming diarization, or unverified |
+
+Soniox is the only service with every capability the table needs on one socket. Unknowns: its
+diarization quality (a competitor's benchmark puts its DER at 31.8 %), far-field overlap, no Korean data
+region (US/EU/JP/IN), and no published Korean error rate.
+
+### Open / local (our own engine, nunchi-ears)
+
+| Block | Best candidate | Why | Risk |
+|---|---|---|---|
+| Live ASR | **NVIDIA Nemotron 3.5 ASR Streaming 0.6B** (true streaming, 80–1120 ms chunks, Korean CER ~7.1–7.6 on FLEURS, MLX build exists, commercial-OK licence) | real word-by-word captions instead of re-decoding | not run on M3 yet; code-switching unknown |
+| Final ASR / corrector | Whisper large-v3-turbo (our trimmed encoder, `42f19d9`: ~0.5–0.8 s) | best Korean accuracy we have | code-switching: 26 % mixed error on the HiKE Korean-English benchmark; fine-tuning on natural code-switched speech cut Whisper-Medium from 31 % to 9 % |
+| Streaming diarization | LS-EEND (up to 10 speakers) or NVIDIA Streaming Sortformer (≤ 4) via FluidAudio (Core ML) | handles overlap; our CAM++ clustering does not | Swift/Core ML side process; real-table accuracy unknown |
+| Streaming translation | SimulStreaming's confirmed/unconfirmed split, then DeepSeek, or a local model (Hy-MT2 1.8B MLX, TranslateGemma) | translate stable prefixes while people talk | local MT Korean quality unmeasured |
+| Phone-only | sherpa-onnx streaming Zipformer Korean (CER 7.5, Apache-2.0) or Apple SpeechTranscriber | no Mac needed | Korean-only; Apple ko-KR unverified |
+| Skip | SeamlessStreaming (84 % error on ko+en mixing; non-commercial licence), Kyutai (no Korean), Parakeet v3 (no Korean), SenseVoice (our spike) |
+
+### Speech to speech (earbuds, later)
+
+| Option | ko / en / tr | Owner's voice | Notes |
+|---|---|---|---|
+| Alibaba Qwen LiveTranslate-Flash-Realtime (API) | yes / yes / yes | **real-time cloning** | ~2.3 s; data to Alibaba; consent terms undocumented |
+| OpenAI gpt-realtime-translate | ko out, no tr out | adapts tone, no cloning | $0.034/min |
+| Open cascade: ASR → MT → **Qwen3-TTS** (Apache-2.0, 3 s cloning, MLX port) | ko, en; no tr | yes | run on the M3; Turkish needs another TTS |
+| Avoid in an Apache-2.0 project | XTTS-v2, F5-TTS weights, Fish S2, Seamless, IndexTTS2 (non-commercial licences) |
+
+Consent design for any cloning: only the owner's own voice, enrolled by the owner with a recorded consent
+statement, stored locally, output labelled as synthetic.
+
+## 3. Architectures
+
+**A. Soniox engine (cloud, BYOK).** The PWA streams the phone mic straight to Soniox with a temporary key.
+Soniox returns tokens with speaker, language and a two-way ko↔en translation as people talk; Nunchi routes
+by language and speaker, shows the translation live, and optionally polishes finished lines with DeepSeek
+(context, honorifics, names). No Mac needed. This was v2's planned "increment 2".
+- For: everything the goal asks for exists today in one service; weeks, not months; ~$0.18/h.
+- Against: audio leaves the house to a US/EU/JP provider; diarization quality unproven; vendor dependency.
+
+**B. Own engine v3 (local, nunchi-ears).** Nemotron streaming for live captions, trimmed Whisper for finals,
+streaming diarization (LS-EEND/Sortformer) plus our CAM++ identity layer, partial translation with a
+confirmed/unconfirmed split, later a code-switching fine-tune of Whisper.
+- For: private, no per-hour cost, ours (the owner's original "our own Soniox").
+- Against: months of R&D, each block unproven on Korean table audio; the fanless M3 runs everything.
+
+**C. Both, measured on the same audio.** Build A now as the engine for the next dinner, and in parallel add
+an opt-in, consented recording of that dinner to nunchi-ears, plus an offline bench that runs Soniox, our
+Whisper pipeline, Nemotron and AssemblyAI on the same recording (and on the HiKE code-switching test set).
+Choose where to invest in B from numbers, not vendor pages.
+
+## 4. Recommendation
+
+**C**, starting with A. It is the shortest path to a good next dinner, and it gives a reference to measure our
+own engine against. The v3 work already done (trimmed encoder, filters) stays in nunchi-ears; v3's
+remaining PWA work (owner routing, "This is me", live caption hand-off) is engine-independent and applies to
+both. Earbuds come after captions work: Qwen LiveTranslate (cloud) or Qwen3-TTS (local) with consented
+owner-only cloning.
+
+Open decisions for the owner:
+1. Is sending dinner audio to a cloud service (Soniox; US/EU/JP data regions) acceptable, as the default
+   or only as an option?
+2. May the next dinner be recorded (everyone at the table agreeing) so engines can be compared on real
+   audio? The recording stays on the owner's Mac.
+
+## Sources
+
+Soniox: https://soniox.com/speech-to-text/korean, https://docs.soniox.com/stt/rt/real-time-translation,
+https://soniox.com/docs/guides/websocket-authentication · AssemblyAI benchmarks:
+https://www.assemblyai.com/benchmarks · OpenAI realtime translation:
+https://developers.openai.com/api/docs/guides/realtime-translation.md · Gemini Live Translate:
+https://aistudio.google.com/docs/live-api/live-translate · Nemotron streaming ASR:
+https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b · mlx-audio: https://github.com/Blaizzy/mlx-audio ·
+HiKE code-switching benchmark: https://arxiv.org/abs/2509.24613 · FluidAudio (Sortformer, LS-EEND):
+https://github.com/FluidInference/FluidAudio · SimulStreaming: https://github.com/ufal/SimulStreaming ·
+sherpa-onnx Korean streaming: https://huggingface.co/kangkyu/icefall-asr-ko-streaming-zipformer-174m ·
+Qwen LiveTranslate: https://www.alibabacloud.com/help/en/model-studio/qwen3-5-livetranslate-flash-realtime ·
+Qwen3-TTS: https://github.com/QwenLM/Qwen3-TTS · Even Realities support:
+https://support.evenrealities.com/hc/en-us/articles/14273795154319 · Apple Live Translation:
+https://support.apple.com/en-lamr/123185 · Google Live Translate:
+https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-3-5-translate/ ·
+Timekettle X1 review: https://www.techradar.com/pro/timekettle-x1-ai-interpreter-hub-review
