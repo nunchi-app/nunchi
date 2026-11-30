@@ -57,6 +57,7 @@ region (US/EU/JP/IN), and no published Korean error rate.
 | Alibaba Qwen LiveTranslate-Flash-Realtime (API) | yes / yes / yes | **real-time cloning** | ~2.3 s; data to Alibaba; consent terms undocumented |
 | OpenAI gpt-realtime-translate | ko out, no tr out | adapts tone, no cloning | $0.034/min |
 | Open cascade: ASR → MT → **Qwen3-TTS** (Apache-2.0, 3 s cloning, MLX port) | ko, en; no tr | yes | run on the M3; Turkish needs another TTS |
+| Open cascade: ASR → MT → **Chatterbox Multilingual V3** (MIT, 0.5B, 23 languages) | **ko, en, tr** | yes, from a short clip | checked on GitHub 2026-11-30: active (last push 2026-11-04, not archived; the research pass's "retired" was wrong), Perth watermark in every output; first-audio latency on the M3 not measured. The fast Turbo/Nano variants are English only |
 | Avoid in an Apache-2.0 project | XTTS-v2, F5-TTS weights, Fish S2, Seamless, IndexTTS2 (non-commercial licences) |
 
 Consent design for any cloning: only the owner's own voice, enrolled by the owner with a recorded consent
