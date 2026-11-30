@@ -73,7 +73,21 @@ describe('EarsEngine', () => {
     socket.receive({ type: 'ready', session: 'S1' });
     push(new Int16Array([3, 4]));
     expect(socket.sent.filter((s) => typeof s !== 'string')).toHaveLength(1);
-    expect(events).toContainEqual({ type: 'state', state: 'listening' });
+    expect(events).toContainEqual({ type: 'state', state: 'listening', recording: false });
+  });
+
+  it('reports recording when the ready message asks for it', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1', recording: true });
+    expect(events).toContainEqual({ type: 'state', state: 'listening', recording: true });
+  });
+
+  it('reports no recording when the ready message leaves it out', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    expect(events).toContainEqual({ type: 'state', state: 'listening', recording: false });
   });
 
   it('keys segments and speakers by session so they never collide across reconnects', () => {

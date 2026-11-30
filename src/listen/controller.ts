@@ -64,14 +64,14 @@ export class ListenController {
   }
 
   private handle(event: EngineEvent): void {
-    if (event.type === 'state') return event.state === 'listening' ? this.listening() : this.lost();
+    if (event.type === 'state') return event.state === 'listening' ? this.listening(event.recording === true) : this.lost();
     if (event.type === 'error') return this.failure(event.kind);
     this.onEvent(event);
   }
 
-  private listening(): void {
+  private listening(recording: boolean): void {
     this.attempts = 0;
-    this.set('listening');
+    this.set('listening', recording ? 'recording' : undefined);
   }
 
   private failure(kind: string): void {

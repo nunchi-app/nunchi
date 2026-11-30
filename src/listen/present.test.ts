@@ -9,6 +9,7 @@ const ko = language('ko').ui;
 describe('ownerStatus', () => {
   it.each<[Parameters<typeof ownerStatus>[0], string | undefined, string | null]>([
     ['listening', undefined, 'Listening · abc.trycloudflare.com'],
+    ['listening', 'recording', 'Listening · abc.trycloudflare.com · ● Recording'],
     ['connecting', undefined, 'Listening · abc.trycloudflare.com'],
     ['reconnecting', undefined, 'Reconnecting…'],
     ['paused', 'hidden', 'Paused · tap the mic to resume'],
@@ -29,6 +30,17 @@ describe('guestStatus', () => {
     expect(guestStatus('paused', ko)).toBe('일시 정지됨');
     expect(guestStatus('reconnecting', ko)).toBeNull();
     expect(guestStatus('failed', ko)).toBeNull();
+  });
+
+  it('shows the recording mark in English and Korean, and leaves it off otherwise', () => {
+    expect(ownerStatus('listening', 'recording', en, 'wss://abc.trycloudflare.com')).toBe('Listening · abc.trycloudflare.com · ● Recording');
+    expect(ownerStatus('listening', undefined, en, 'wss://abc.trycloudflare.com')).toBe('Listening · abc.trycloudflare.com');
+    expect(ownerStatus('listening', 'recording', ko, 'wss://abc.trycloudflare.com')).toBe('듣고 있어요 · abc.trycloudflare.com · ● 녹음 중');
+    expect(ownerStatus('listening', undefined, ko, 'wss://abc.trycloudflare.com')).toBe('듣고 있어요 · abc.trycloudflare.com');
+    expect(guestStatus('listening', en, 'recording')).toBe('Listening · ● Recording');
+    expect(guestStatus('listening', en)).toBe('Listening');
+    expect(guestStatus('listening', ko, 'recording')).toBe('듣고 있어요 · ● 녹음 중');
+    expect(guestStatus('listening', ko)).toBe('듣고 있어요');
   });
 });
 

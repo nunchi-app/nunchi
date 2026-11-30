@@ -49,6 +49,20 @@ describe('ListenController', () => {
     expect(forwarded).toEqual([segment]);
   });
 
+  it('passes the recording detail while the engine is listening and recording', async () => {
+    const c = controller();
+    await c.start();
+    emitToApp({ type: 'state', state: 'listening', recording: true });
+    expect(states.at(-1)).toEqual(['listening', 'recording']);
+  });
+
+  it('leaves the detail off while the engine is listening without recording', async () => {
+    const c = controller();
+    await c.start();
+    emitToApp({ type: 'state', state: 'listening' });
+    expect(states.at(-1)).toEqual(['listening', undefined]);
+  });
+
   it('reconnects with backoff after an unexpected stop, keeping the microphone', async () => {
     vi.useFakeTimers();
     const c = controller();

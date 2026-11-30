@@ -17,18 +17,23 @@ const STOPS: readonly string[] = ['mic', 'auth', 'connect', 'replaced'];
 
 /** Status line on the owner's half; null hides it. */
 export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, url: string): string | null {
-  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(url)}`;
+  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(url)}${recordingMark(detail, ui)}`;
   if (state === 'reconnecting') return ui.reconnecting;
   if (state === 'paused') return ui.paused;
-  if (state === 'failed') return ui.listenStopped[STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect'];
+  if (state === 'failed') return stopReason(detail, ui);
   return detail === 'replaced' ? ui.listenStopped.replaced : null;
 }
 
 /** Status line on the guest half: only when the phone is really listening (or paused), so the family can trust it. */
-export function guestStatus(state: ListenState, ui: UiStrings): string | null {
-  if (state === 'listening') return ui.listening;
+export function guestStatus(state: ListenState, ui: UiStrings, detail?: string): string | null {
+  if (state === 'listening') return `${ui.listening}${recordingMark(detail, ui)}`;
   return state === 'paused' ? ui.paused : null;
 }
+
+const recordingMark = (detail: string | undefined, ui: UiStrings): string => (detail === 'recording' ? ` · ● ${ui.recording}` : '');
+
+const stopReason = (detail: string | undefined, ui: UiStrings): string =>
+  ui.listenStopped[STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect'];
 
 export const speakerLabel = (key: string, names: SpeakerNames, ui: UiStrings): string =>
   names[key] ?? `${ui.speaker} ${key.slice(key.lastIndexOf(':') + 1)}`;

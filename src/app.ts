@@ -175,7 +175,7 @@ class NunchiApp {
   private onListenState(state: ListenState, detail?: string): void {
     this.seam.setListen(state);
     this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, this.settings.earsUrl));
-    this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui));
+    this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui, detail));
     if (state === 'listening' || this.live.size === 0) return;
     this.live.clear(); // open captions belong to a stream that is gone
     this.renderLive();

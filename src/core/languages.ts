@@ -14,6 +14,7 @@ export interface UiStrings {
   errors: Record<ErrorKind, string>;
   listen: string;
   listening: string;
+  recording: string;
   reconnecting: string;
   paused: string;
   speaker: string;
@@ -54,6 +55,7 @@ export const LANGUAGES: readonly Language[] = [
       settings: 'Settings',
       listen: 'Listen',
       listening: 'Listening',
+      recording: 'Recording',
       reconnecting: 'Reconnecting…',
       paused: 'Paused · tap the mic to resume',
       speaker: 'Speaker',
@@ -96,6 +98,7 @@ export const LANGUAGES: readonly Language[] = [
       settings: 'Ayarlar',
       listen: 'Dinle',
       listening: 'Dinleniyor',
+      recording: 'Kaydediliyor',
       reconnecting: 'Yeniden bağlanıyor…',
       paused: 'Duraklatıldı · devam için mikrofona dokunun',
       speaker: 'Konuşmacı',
@@ -143,6 +146,7 @@ export const LANGUAGES: readonly Language[] = [
       settings: '설정',
       listen: '듣기',
       listening: '듣고 있어요',
+      recording: '녹음 중',
       reconnecting: '다시 연결 중이에요…',
       paused: '일시 정지됨',
       speaker: '화자',

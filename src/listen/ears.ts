@@ -78,7 +78,7 @@ export class EarsEngine implements ListenEngine {
     this.session = String(msg.session ?? '');
     this.ready = true;
     this.ping = setInterval(() => this.socket?.send(JSON.stringify({ type: 'ping', t: Date.now() })), PING_MS);
-    emit({ type: 'state', state: 'listening' });
+    emit({ type: 'state', state: 'listening', recording: msg.recording === true });
   }
 }
 

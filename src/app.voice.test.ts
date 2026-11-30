@@ -97,6 +97,16 @@ describe('Listen button', () => {
     expect(status('b')).toBe('듣고 있어요');
   });
 
+  it('shows a recording mark on both halves while the server records the session', async () => {
+    seed();
+    mount();
+    listenButton().click();
+    await flush();
+    emit({ type: 'state', state: 'listening', recording: true });
+    expect(status('a')).toMatch(/● Recording$/);
+    expect(status('b')).toBe('듣고 있어요 · ● 녹음 중');
+  });
+
   it('stops on a second tap', async () => {
     seed();
     mount();

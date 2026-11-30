@@ -14,7 +14,7 @@ export interface Segment {
 export type EngineErrorKind = 'mic' | 'connect' | 'auth' | 'replaced' | 'engine';
 
 export type EngineEvent =
-  | { type: 'state'; state: 'listening' | 'stopped' }
+  | { type: 'state'; state: 'listening' | 'stopped'; recording?: boolean }
   | { type: 'segment'; segment: Segment }
   | { type: 'drop'; key: string }
   | { type: 'speakers'; merge: Readonly<Record<string, string>> }
