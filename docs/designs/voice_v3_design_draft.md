@@ -79,6 +79,54 @@ One engine, Whisper large-v3-turbo on the GPU worker, with the encoder trimmed t
 - `MIN_CTX_S`, `PARTIAL_TOKENS_PER_S` and `FINAL_TOKENS_PER_S` are set from P1's measurements (Korean is
   token-heavy, so the caps come from measured tokens per second, not guesses).
 
+#### P1 results (T1, 2026-11-30)
+
+The machine was heavily loaded during the runs (load average ~290 from another project's mutation tests), so
+absolute times are pessimistic; full and trimmed ran interleaved, so the comparison holds.
+
+- **A short window makes the decoder repeat itself.** With `audio + 1 s`, 3 s or 5 s windows the decoder
+  rarely emits end-of-text and repeats the sentence (`Yes. Yes. Yes. …`, `잘 몰랐습니다 잘 몰랐습니다 …`):
+  4 of 21 clips matched the full-window text. The first spike's good result came from 4–5 s clips.
+- **An 8 s window plus a token cap plus cutting the repeat works.** Cap `8 tokens/s × speech + 8`, then keep the
+  tokens up to the first exact repeat of the opening tokens (`cut_repeat`). On the 11 scripted lines of 1 s or
+  more (no Konglish), mean character error against the script: full 0.034, 8 s window 0.041. Time
+  (encode + decode) p50: full 2.49 s, 8 s window 0.82 s (max 1.05 s). 10 s and 15 s windows were not better.
+- **The one failure is very short speech:** `네.` (0.2 s) became `D`/`대` in every trimmed setting (full: exact).
+  `Yes.` (0.4 s) was fine. Such a decode fails the script and short checks and is dropped, which costs less
+  than a full-window decode (1.9–4.6 s under load) for every short phrase.
+- Measured full-window tokens per second: 1.9–5.6 for scripted lines, 6.7 for `네.`; so a cap of 8/s + 8 leaves
+  room. Konglish: Whisper spells English loanwords in Hangul or letter by letter (`W E K E N D`) in every
+  setting; the trimmed window was closer to the script on 2 of the 4 lines.
+- **Chosen:** `MIN_CTX_S = 8.0`, cap `8 × speech + 8` tokens for finals and partials, `cut_repeat` on every
+  trimmed decode, full-window retry only when the cut decode still hits the cap or loops and the speech is
+  1 s or more.
+
+#### P1 results (short phrases, 2026-11-30)
+
+- `감사합니다.` from 5 voices at 2 speeds: kept 10 of 10 (speech 0.64–1.02 s, no-speech 0.00). The dinner's
+  "short" drop is not reproduced with TTS; likely a sub-0.4 s VAD span or room noise. Not acted on; the
+  dinner log's `dropped … (short)` lines will show what is lost.
+- `네.` and `응.` (0.26–0.29 s) are dropped by design: some never reach the 0.25 s VAD onset, the rest fail
+  the 0.4 s short rule. Accepted for v3: one-syllable backchannels are lost.
+- **Short Korean from Apple's Eloquence voices (Eddy, Grandpa) comes out in English letters or as English
+  words:** `감사합니다` → `Kamsaamnita.`, `맞아요` → `Bye-bye.`. Cause: on short audio Whisper's language
+  detection gives them p(ko) 0.26–0.41 (the natural Yuna voice: 1.00), and the language term in the dual
+  decode's score then outweighs the Korean decode's better log-probability. No such line appeared in the
+  real dinner log, so v3 does not change it; the dinner log decides.
+
+#### P1 results (T4, 2026-11-30)
+
+24 scripted lines (Yuna, Eddy, Flo, Grandpa, Sandy × 4 Korean, Samantha × 4 English), real models, real time:
+
+- Purity: 22 of 22 matched finals carry their voice's majority label; Eddy and Grandpa share one label (Apple
+  derives Grandpa from Eddy's voice; the server's own e2e test notes CAM++ scores them 0.55–0.8).
+- Owner role: all 4 Samantha lines got `role: owner`; no Korean voice got it.
+- 4 of 26 finals were wrong-language text from split or short Korean pieces (`It's a must-it show.`,
+  `I'm sorry, I'm sorry.`, `Yo, June.`, one mixed with Japanese kana), all from Eloquence voices; the same
+  weakness as above.
+- Conclusion: no clustering change for v3 (as planned); the wrong-language decode of short pieces is the
+  next ASR issue to watch in the dinner log.
+
 ## 4. Live translation (PWA)
 
 New module `src/listen/live-translator.ts`; the serial queue for finals is unchanged.
