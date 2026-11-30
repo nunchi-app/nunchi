@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { language } from '../core/languages';
-import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './present';
+import { guestStatus, liveEntries, ownerStatus, speakerColor, speakerLabel } from './present';
 import type { Segment } from './types';
 
 const en = language('en').ui;
@@ -48,6 +48,20 @@ describe('speakerLabel', () => {
   it('uses the given name, or "Speaker N" from the label', () => {
     expect(speakerLabel('S1:2', { 'S1:2': 'Baba' }, en)).toBe('Baba');
     expect(speakerLabel('S1:3', {}, en)).toBe('Speaker 3');
+  });
+});
+
+describe('speakerColor', () => {
+  it('is stable for a key and stays within the six chip colours', () => {
+    const first = speakerColor('S1:3');
+    expect(speakerColor('S1:3')).toBe(first);
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThanOrEqual(5);
+  });
+
+  it('is the sum of all character codes modulo 6, so neighbouring labels get neighbouring colours', () => {
+    expect(speakerColor('S1:2')).toBe(0); // 83 + 49 + 58 + 50 = 240
+    expect(speakerColor('S1:3')).toBe(1);
   });
 });
 

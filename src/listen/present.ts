@@ -38,6 +38,13 @@ const stopReason = (detail: string | undefined, ui: UiStrings): string =>
 export const speakerLabel = (key: string, names: SpeakerNames, ui: UiStrings): string =>
   names[key] ?? `${ui.speaker} ${key.slice(key.lastIndexOf(':') + 1)}`;
 
+/** A stable chip colour index (0–5) for a speaker key. */
+export function speakerColor(key: string): number {
+  let sum = 0;
+  for (let i = 0; i < key.length; i += 1) sum += key.charCodeAt(i);
+  return sum % 6;
+}
+
 export function liveEntries(live: Iterable<Segment>, langB: string, label: (key: string) => string): LiveEntry[] {
   return [...live].map((segment) => {
     const own = route(segment, langB) === 'a';

@@ -51,6 +51,7 @@ const pane = (side: 'a' | 'b') => root.querySelector<HTMLElement>(`.pane[data-si
 const status = (side: 'a' | 'b') => pane(side).querySelector('.pane__listen')!.textContent;
 const live = (side: 'a' | 'b') => [...pane(side).querySelectorAll('.pane__live .bubble')];
 const bubbles = (side: 'a' | 'b') => [...pane(side).querySelectorAll<HTMLLIElement>('.pane__log .bubble')];
+const chipLabels = (side: 'a' | 'b') => bubbles(side).map((b) => b.querySelector('.bubble__speaker')!.textContent);
 const listenButton = () => root.querySelector<HTMLButtonElement>('.seam__listen')!;
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const segment = (over: Partial<Segment>): EngineEvent => ({
@@ -152,7 +153,7 @@ describe('captions', () => {
     await vi.waitFor(() => expect(bubbles('a').at(-1)!.textContent).toContain('Please eat a lot.'));
     expect(bubbles('a').at(-1)!.querySelector('.bubble__speaker')!.textContent).toBe('Speaker 2');
     expect(bubbles('b').at(-1)!.textContent).toContain('많이 드세요');
-    expect(bubbles('b').at(-1)!.querySelector('.bubble__speaker')).toBeNull();
+    expect(bubbles('b').at(-1)!.querySelector('.bubble__speaker')!.textContent).toBe('화자 2');
   });
 
   it("sends the owner's spoken English to the family in Korean", async () => {
@@ -192,7 +193,7 @@ describe('captions', () => {
     emit(segment({ key: 'S1:2', speaker: 'S1:2', text: '그래서', final: true }));
     emit(segment({ key: 'S1:3', speaker: 'S1:2', text: '같이 가요', final: true }));
     await flush();
-    expect(bubbles('b').map((b) => b.textContent)).toEqual(['내일', '그래서 같이 가요']);
+    expect(bubbles('b').map((b) => b.querySelector('.bubble__text')!.textContent)).toEqual(['내일', '그래서 같이 가요']);
   });
 });
 
@@ -214,6 +215,25 @@ describe('speaker names', () => {
     const body = JSON.parse(String(fetchMock.mock.calls[1]![1].body));
     expect(body.messages.at(-1).content).toBe('[B:Baba→English]\n또 드세요');
     expect(JSON.parse(localStorage.getItem('nunchi.speakers.v1')!)).toEqual({ 'S1:2': 'Baba' });
+  });
+
+  it('names the speaker on both halves for family and owner voice lines, and renames from the owner half', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit(segment({ key: 'S1:1', speaker: 'S1:2', language: 'ko', text: '많이 드세요', final: true }));
+    emit(segment({ key: 'S1:2', speaker: 'S1:3', language: 'en', text: 'Eat a lot', final: true }));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Speaker 2', 'Speaker 3']));
+
+    expect(chipLabels('b')).toEqual(['화자 2', '화자 3']);
+    expect(bubbles('b').every((b) => b.querySelector('.bubble__speaker')!.tagName === 'SPAN')).toBe(true);
+
+    vi.spyOn(window, 'prompt').mockReturnValue('Yebin');
+    bubbles('a')[1]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    expect(chipLabels('a')).toEqual(['Speaker 2', 'Yebin']);
+    expect(chipLabels('b')).toEqual(['화자 2', 'Yebin']);
+    expect(bubbles('b')[1]!.querySelector('.bubble__speaker')!.tagName).toBe('SPAN');
   });
 
   it('moves a name to the surviving label when the engine merges two speakers, without overwriting a name', async () => {

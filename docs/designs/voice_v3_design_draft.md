@@ -153,6 +153,32 @@ Contract:
 
 ## 5. Speakers and routing
 
+### 5.0 Amendment after the second test (2026-11-30): speaker first, sides are reading languages
+
+The second test (owner and Yebin, ~76 lines) showed that the people at the table are bilingual too: Yebin
+spoke English in about 9 lines and Korean in the rest. The server kept the two speakers apart (labels 1 and
+2, Yebin never merged with the owner), but the PWA drew every English line on the owner's side as if the
+owner had said it, and showed speaker labels only on family lines. So:
+
+- **The two halves are reading languages, not people.** Routing stays by language (§5.1); it is already right
+  for a bilingual speaker: Yebin's English reaches her parents in Korean, her Korean reaches the owner in
+  English.
+- **Every voice line carries its speaker on both halves**, with a colour per speaker; the label is the name
+  given on the owner's half (tap to rename), or "Speaker n" in each half's own language. Unknown speakers
+  show no label.
+- **§5.2's `keepKorean` override and §5.4's "This is me" are dropped.** With labels on every line, the owner's
+  Korean simply routes as Korean: the family half shows it as said, the owner's half shows it with an English
+  translation (the gloss that was deferred). Not covered: English words inside the owner's Korean stay in
+  English on the family half; translating them needs a second translation per line and waits for a dinner
+  that shows it matters.
+- **§5.3 stays server-side only** (the owner role is informational now; nothing routes by it).
+- **Short lines get a speaker** (ears): lines of 0.5–1 s, too short to start or teach a speaker, are matched
+  against the known speakers with a stricter threshold (`SHORT_JOIN = 0.65`) before falling back to the
+  previous speaker; in the test a third of the lines had no speaker, almost all under 1 s.
+- **Korean token cap** (ears): an 8 s Korean line hit the 8 tokens/s cap, was redone on the full window
+  (5.2 s) and delayed the next two lines by 3–4.5 s. Real fast Korean needs more tokens than the TTS clips
+  did, so the cap becomes 15 tokens/s + 10, and the log says whether a retry was for the cap or a loop.
+
 ### 5.1 Default: route by language (unchanged)
 
 `route()` keeps working from the utterance language: family language → family speech → translated to the

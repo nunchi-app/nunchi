@@ -69,8 +69,14 @@ class NunchiApp {
       onRetry: (id) => this.retry(id),
       onOpenSettings: () => this.openSettings(),
     };
-    const speakers = { label: (key: string) => this.speakerLabel(key), onRename: (key: string) => this.rename(key) };
-    this.panes = { a: createPane('a', handlers, speakers), b: createPane('b', handlers) };
+    const ownerSpeakers = {
+      label: (key: string) => this.speakerLabel(key),
+      onRename: (key: string) => this.rename(key),
+    };
+    const familySpeakers = {
+      label: (key: string) => speakerLabel(key, this.names, language(this.settings.langB).ui),
+    };
+    this.panes = { a: createPane('a', handlers, ownerSpeakers), b: createPane('b', handlers, familySpeakers) };
     this.seam = createSeam({ onListen: () => this.toggleListen(), onSettings: () => this.openSettings() });
     this.dialog = createSettingsDialog({
       onSave: (next, keyReentered) => this.save(next, keyReentered),

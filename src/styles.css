@@ -10,6 +10,13 @@
   --card: #fffdf8;
   --own-a: #f4dccb;
   --own-b: #cbe0d3;
+  /* Speaker chips: six muted tints, dark enough ink keeps ≥5:1 on both halves. */
+  --speaker-0: #f2ddc4;
+  --speaker-1: #dfe8d2;
+  --speaker-2: #f0d6d0;
+  --speaker-3: #d7e4ea;
+  --speaker-4: #ecdfc0;
+  --speaker-5: #e4dcec;
   --persimmon: #d9623b;
   --accent: #b84a26; /* persimmon, deepened to keep 5:1 with white text */
   --on-accent: #ffffff;
@@ -41,6 +48,13 @@
     --card: #2a2722;
     --own-a: #4a2c1f;
     --own-b: #29403a;
+    /* Deep tints under light ink: the same six hues, still distinct and ≥9:1. */
+    --speaker-0: #4a3a28;
+    --speaker-1: #33452f;
+    --speaker-2: #4b2f2c;
+    --speaker-3: #2b3c46;
+    --speaker-4: #4a4326;
+    --speaker-5: #3a2f47;
     --persimmon: #f07a50;
     --accent: #f07a50;
     --on-accent: #1a0f0a;
@@ -114,6 +128,7 @@ textarea {
   transform: translateY(var(--vv-top, 0px));
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr); /* long unbreakable text must not widen the table */
   max-width: 34rem;
   margin-inline: auto;
   background: var(--table);
@@ -176,10 +191,10 @@ textarea {
   padding-top: calc(0.625rem + env(safe-area-inset-top));
 }
 
+/* A block, not a flex box: text-overflow only ellipsizes text in a block. */
 .pane__listen {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+  display: block;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -190,7 +205,9 @@ textarea {
 
 .pane__listen::before {
   content: '';
-  flex: none;
+  display: inline-block;
+  margin-right: 0.4rem;
+  vertical-align: 0.05em;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -326,6 +343,35 @@ textarea {
   font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+.bubble__speaker--c0 {
+  background: var(--speaker-0);
+}
+
+.bubble__speaker--c1 {
+  background: var(--speaker-1);
+}
+
+.bubble__speaker--c2 {
+  background: var(--speaker-2);
+}
+
+.bubble__speaker--c3 {
+  background: var(--speaker-3);
+}
+
+.bubble__speaker--c4 {
+  background: var(--speaker-4);
+}
+
+.bubble__speaker--c5 {
+  background: var(--speaker-5);
+}
+
+/* Read-only chips (the family half) look identical to the rename buttons, without a hit area. */
+span.bubble__speaker {
+  cursor: default;
 }
 
 button.bubble__speaker {
