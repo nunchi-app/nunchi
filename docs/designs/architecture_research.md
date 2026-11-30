@@ -105,9 +105,9 @@ Because the default engine is our own, its live experience comes first:
 |---|---|---|---|
 | 1 | Consented recording: `nunchi-ears --record` saves each session's 16 kHz audio and the messages sent, on the Mac only; `ready` carries `recording: true` and both halves of the PWA show a recording mark while listening | ears + PWA | done (`4bb1983`, `e12fda2`) |
 | 2 | ~~v3 P3: owner's Korean "as said", sticky owner, "This is me"~~ replaced by speaker labels on every line, both halves (v3 §5.0), short lines get a speaker, Korean token cap | both | done (`866a788`, `3b7426d`) |
-| 3 | v3 P4: live translation of partials, captions on both halves | PWA | next |
-| 4 | **Voice memory** (owner's idea, 2026-11-30): people named once are recognised in later sessions | ears + PWA | after 3 |
-| 5 | Soniox engine option (BYOK, temporary keys, its live translation, speaker and language per token) | PWA | |
+| 3 | v3 P4: live translation of partials, captions on both halves | PWA | done (`e141542`) |
+| 4 | **Voice memory** (owner's idea, 2026-11-30): people named once are recognised in later sessions | ears + PWA | done (`7634f91`, `19c8418`, `c52bd8d`, `d2ebc65`) |
+| 5 | Soniox engine option (BYOK, temporary keys, its live translation, speaker and language per token) | PWA | next |
 | 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
 
 ### Voice memory: rules it must keep
