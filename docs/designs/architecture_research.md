@@ -101,13 +101,32 @@ owner-only cloning.
 
 Because the default engine is our own, its live experience comes first:
 
-| # | Work | Repo |
-|---|---|---|
-| 1 | Consented recording: `nunchi-ears --record` saves each session's 16 kHz audio and the messages sent, on the Mac only; `ready` carries `recording: true` and both halves of the PWA show a recording mark while listening | ears + PWA |
-| 2 | v3 P3: owner's Korean "as said", sticky owner, "This is me" | both |
-| 3 | v3 P4: live translation of partials, captions on both halves | PWA |
-| 4 | Soniox engine option (BYOK, temporary keys, its live translation, speaker and language per token) | PWA |
-| 5 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears |
+| # | Work | Repo | Status |
+|---|---|---|---|
+| 1 | Consented recording: `nunchi-ears --record` saves each session's 16 kHz audio and the messages sent, on the Mac only; `ready` carries `recording: true` and both halves of the PWA show a recording mark while listening | ears + PWA | done (`4bb1983`, `e12fda2`) |
+| 2 | ~~v3 P3: owner's Korean "as said", sticky owner, "This is me"~~ replaced by speaker labels on every line, both halves (v3 §5.0), short lines get a speaker, Korean token cap | both | done (`866a788`, `3b7426d`) |
+| 3 | v3 P4: live translation of partials, captions on both halves | PWA | next |
+| 4 | **Voice memory** (owner's idea, 2026-11-30): people named once are recognised in later sessions | ears + PWA | after 3 |
+| 5 | Soniox engine option (BYOK, temporary keys, its live translation, speaker and language per token) | PWA | |
+| 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
+
+### Voice memory: rules it must keep
+
+A voiceprint is biometric data about people who did not install the app, so:
+
+- **Per person, explicit.** Nothing is remembered by default. When the owner names a speaker, a "Remember this
+  voice on this Mac" choice stores that one person; the owner asks them first. Unnamed or un-ticked speakers
+  are forgotten when the server stops, as today.
+- **Numbers, not audio.** Only CAM++ embeddings (the exemplars the registry already keeps) and the name are
+  stored, in one file under `~/.config/nunchi-ears/` (mode 0600), never sent anywhere.
+- **Names live with the voices, on the Mac.** The PWA sends the name to nunchi-ears; segments of a
+  remembered voice carry a stable id and the name, so any phone paired with this Mac shows it (today names
+  live in one phone's browser and are lost when the server restarts).
+- **Forgetting is one tap or one command.** "Forget this voice" on the chip, and `nunchi-ears --forget-voices`
+  for everything.
+- **Stricter matching for remembered voices at the start of a session**, so a new guest is not taken for a
+  remembered relative; to be tuned on the recorded dinner.
+- Engines without voice memory (Soniox) keep today's per-session labels and phone-side names.
 
 ## Sources
 
