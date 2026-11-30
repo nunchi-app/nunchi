@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp } from './app';
 import { DEFAULT_SETTINGS } from './core/storage';
 import type { Settings } from './core/types';
-import type { AudioInput, EngineEvent, ListenEngine, Segment } from './listen/types';
+import type { AudioInput, EngineEvent, ListenEngine, Segment, VoiceControl } from './listen/types';
 
 const encoder = new TextEncoder();
 const ok = (text: string) =>
@@ -31,6 +31,8 @@ let root: HTMLElement;
 let fetchMock: ReturnType<typeof vi.fn>;
 let emit: (e: EngineEvent) => void;
 let engines: ListenEngine[];
+let control = vi.fn<(message: VoiceControl) => void>();
+let controlSent: string[];
 let interrupt: (reason: string) => void;
 
 function seed(settings: Partial<Settings> = {}) {
@@ -38,10 +40,17 @@ function seed(settings: Partial<Settings> = {}) {
 }
 function mount() {
   const input: AudioInput = { sampleRate: 48000, onFrame: () => undefined, onInterrupt: (cb) => (interrupt = cb), stop: vi.fn() };
+  controlSent = [];
   mountApp(root, localStorage, {
     openInput: () => Promise.resolve(input),
     createEngine: () => {
-      const engine: ListenEngine = { start: (_i, _o, e) => (emit = e), stop: vi.fn() };
+      control = vi.fn((message: VoiceControl) => {
+        // The same shape EarsEngine puts on the socket, so the test sees the exact JSON.
+        const name = message.type === 'forget' ? undefined : message.name;
+        const speaker = message.speaker.slice(message.speaker.lastIndexOf(':') + 1);
+        controlSent.push(JSON.stringify({ type: message.type, speaker, ...(name && { name }) }));
+      });
+      const engine: ListenEngine = { start: (_i, _o, e) => (emit = e), stop: vi.fn(), control };
       engines.push(engine);
       return engine;
     },
@@ -64,6 +73,13 @@ async function startListening() {
   await flush();
   emit({ type: 'state', state: 'listening' });
 }
+
+const speakerDialog = () => document.querySelector<HTMLDialogElement>('.speaker-dialog')!;
+const speakerInput = () => speakerDialog().querySelector<HTMLInputElement>('input[name="name"]')!;
+const speakerCheckbox = () => speakerDialog().querySelector<HTMLInputElement>('input[name="remember"]');
+const speakerSave = () => speakerDialog().querySelector('form')!.requestSubmit();
+const speakerButton = (label: string) =>
+  [...speakerDialog().querySelectorAll('button')].find((b) => b.textContent === label)!;
 
 beforeEach(() => {
   localStorage.clear();
@@ -303,13 +319,14 @@ describe('speaker names', () => {
   it('renames a speaker from their chip, and the name reaches the prompt', async () => {
     seed();
     fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
-    vi.spyOn(window, 'prompt').mockReturnValue('Baba');
     mount();
     await startListening();
     emit(segment({ final: true }));
     await vi.waitFor(() => expect(bubbles('a').at(-1)!.textContent).toContain('Eat up.'));
 
     bubbles('a').at(-1)!.querySelector<HTMLButtonElement>('.bubble__speaker')!.click();
+    speakerInput().value = 'Baba';
+    speakerSave();
     expect(bubbles('a').at(-1)!.querySelector('.bubble__speaker')!.textContent).toBe('Baba');
 
     emit(segment({ key: 'S1:9', text: '또 드세요', final: true }));
@@ -331,8 +348,9 @@ describe('speaker names', () => {
     expect(chipLabels('b')).toEqual(['화자 2', '화자 3']);
     expect(bubbles('b').every((b) => b.querySelector('.bubble__speaker')!.tagName === 'SPAN')).toBe(true);
 
-    vi.spyOn(window, 'prompt').mockReturnValue('Yebin');
     bubbles('a')[1]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    speakerInput().value = 'Yebin';
+    speakerSave();
     expect(chipLabels('a')).toEqual(['Speaker 2', 'Yebin']);
     expect(chipLabels('b')).toEqual(['화자 2', 'Yebin']);
     expect(bubbles('b')[1]!.querySelector('.bubble__speaker')!.tagName).toBe('SPAN');
@@ -399,5 +417,252 @@ describe('pairing link', () => {
     field('pairing').dispatchEvent(new Event('input'));
     expect([field('earsUrl').value, field('earsToken').value]).toEqual(['wss://x.trycloudflare.com', 'T2']);
     expect(document.querySelector<HTMLSelectElement>('dialog [name="engine"]')!.value).toBe('ears');
+  });
+});
+
+describe('voice memory', () => {
+  const spoken = (speaker: string, over: Partial<Segment> = {}): EngineEvent => ({
+    type: 'segment',
+    segment: { key: 'S1:1', speaker, role: 'other', language: 'ko', text: '많이 드세요', final: true, ...over },
+  });
+
+  it('shows a remembered voice name from a segment on both halves, without storing it on the phone', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [] }); // the engine has memory, but nothing remembered yet
+    emit(spoken('ears:v3', { name: 'Yebin' }));
+
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+    expect(chipLabels('b')).toEqual(['Yebin']);
+    expect(localStorage.getItem('nunchi.speakers.v1')).toBeNull();
+  });
+
+  it('names an ears: key from a voices event', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+    expect(chipLabels('b')).toEqual(['Yebin']);
+  });
+
+  it('uses the remembered name after a remember merge and drops the phone name of the old session label', async () => {
+    seed();
+    localStorage.setItem('nunchi.speakers.v1', JSON.stringify({ 'S1:2': 'Baba' }));
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit({ type: 'speakers', merge: { 'S1:2': 'ears:v3' } });
+    emit(spoken('ears:v3'));
+
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+    expect(chipLabels('b')).toEqual(['Yebin']);
+    expect(JSON.parse(localStorage.getItem('nunchi.speakers.v1')!)).not.toHaveProperty('S1:2');
+  });
+
+  it('starts a forgotten voice on its new session label without a name', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit({ type: 'speakers', merge: { 'ears:v3': 'S1:7' } });
+    emit(spoken('S1:7'));
+    emit(spoken('ears:v3', { key: 'S1:2', text: '또 드세요' }));
+
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Speaker 7', 'Speaker 3']));
+    expect(chipLabels('b')).toEqual(['화자 7', '화자 3']);
+  });
+
+  it('keeps remembered names on past bubbles after listening stops', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+    await vi.waitFor(() => expect(bubbles('a')[0]!.dataset.status).toBe('done'));
+
+    listenButton().click();
+    expect(chipLabels('a')).toEqual(['Yebin']);
+    expect(chipLabels('b')).toEqual(['Yebin']);
+
+    await startListening();
+    emit(spoken('ears:v3', { key: 'S1:9', text: '또 드세요' }));
+
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin', 'Yebin']));
+    expect(chipLabels('b')).toEqual(['Yebin', 'Yebin']);
+  });
+
+  it('remembers a session voice from its chip and names it at once', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [] }); // the engine has memory
+    emit(spoken('S1:2'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Speaker 2']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    expect(speakerCheckbox()).not.toBeNull();
+    speakerCheckbox()!.checked = true;
+    speakerCheckbox()!.dispatchEvent(new Event('change'));
+    speakerInput().value = 'Yebin';
+    speakerSave();
+
+    expect(control).toHaveBeenCalledWith({ type: 'remember', speaker: 'S1:2', name: 'Yebin' });
+    expect(controlSent).toEqual(['{"type":"remember","speaker":"2","name":"Yebin"}']);
+    expect(chipLabels('a')).toEqual(['Yebin']);
+    expect(chipLabels('b')).toEqual(['Yebin']);
+  });
+
+  it('has no remember checkbox when the engine has no memory', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit(spoken('S1:2'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Speaker 2']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    expect(speakerCheckbox()).toBeNull();
+  });
+
+  it('renames a remembered voice from its chip', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    speakerInput().value = 'Yebin Kim';
+    speakerSave();
+
+    expect(control).toHaveBeenCalledWith({ type: 'rename', speaker: 'ears:v3', name: 'Yebin Kim' });
+    expect(controlSent).toEqual(['{"type":"rename","speaker":"v3","name":"Yebin Kim"}']);
+
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin Kim' }] });
+    expect(chipLabels('a')).toEqual(['Yebin Kim']);
+  });
+
+  it('forgets a remembered voice after the owner confirms', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    speakerButton('Forget this voice').click();
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Yebin'));
+    expect(control).toHaveBeenCalledWith({ type: 'forget', speaker: 'ears:v3' });
+    expect(controlSent).toEqual(['{"type":"forget","speaker":"v3"}']);
+  });
+
+  it('keeps a remembered voice when the owner cancels the confirm', async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    speakerButton('Forget this voice').click();
+
+    expect(control).not.toHaveBeenCalled();
+  });
+
+  it('shows a voices error in the toast on the owner half', async () => {
+    seed();
+    mount();
+    await startListening();
+    emit({ type: 'voices', error: 'full' });
+
+    const toast = pane('a').querySelector<HTMLElement>('.toast')!;
+    expect(toast.hidden).toBe(false);
+    expect(toast.textContent).toBe('This Mac already remembers 20 voices. Forget one first.');
+    expect(pane('b').querySelector<HTMLElement>('.toast')!.hidden).toBe(true);
+  });
+
+  it('lists remembered voices in Settings and forgets one from there', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    root.querySelector<HTMLButtonElement>('.seam__settings')!.click();
+
+    const list = document.querySelector<HTMLElement>('.settings__remembered')!;
+    expect(list.hidden).toBe(false);
+    expect(list.textContent).toContain('Yebin');
+
+    [...list.querySelectorAll('button')].find((b) => b.textContent === 'Forget this voice')!.click();
+    expect(window.confirm).toHaveBeenCalled();
+    expect(control).toHaveBeenCalledWith({ type: 'forget', speaker: 'ears:v3' });
+  });
+
+  it('keeps voice memory through a listening state, so the remember box still shows', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [] }); // the engine has memory
+    emit({ type: 'state', state: 'listening' }); // still listening: memory must survive
+    emit(spoken('S1:2'));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Speaker 2']));
+
+    bubbles('a')[0]!.querySelector<HTMLButtonElement>('button.bubble__speaker')!.click();
+    expect(speakerCheckbox()).not.toBeNull();
+  });
+
+  it('leaves the log alone when a speaker merge changes nothing', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit(spoken('S1:2'));
+    await vi.waitFor(() => expect(bubbles('a')[0]!.dataset.status).toBe('done'));
+    const chip = bubbles('a')[0]!.querySelector('.bubble__speaker');
+
+    emit({ type: 'speakers', merge: { 'S1:5': 'S1:6' } }); // no name and no remembered voice to move
+
+    expect(bubbles('a')[0]!.querySelector('.bubble__speaker')).toBe(chip);
+  });
+
+  it('redraws the log when a merge forgets a voice without changing a name', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(spoken('ears:v3'));
+    await vi.waitFor(() => expect(bubbles('a')[0]!.dataset.status).toBe('done'));
+    expect(chipLabels('a')).toEqual(['Yebin']);
+
+    emit({ type: 'speakers', merge: { 'ears:v3': 'S1:7' } });
+
+    expect(chipLabels('a')).toEqual(['Speaker 3']);
+  });
+
+  it('starts the remembered voices section hidden before Settings opens', () => {
+    seed();
+    mount();
+    expect(document.querySelector<HTMLElement>('.settings__remembered')!.hidden).toBe(true);
   });
 });

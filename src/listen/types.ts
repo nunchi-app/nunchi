@@ -9,7 +9,20 @@ export interface Segment {
   readonly text: string;
   readonly final: boolean;
   readonly draft?: string;
+  readonly name?: string; // a remembered voice's server-side name
 }
+
+/** A remembered voice as the server lists it; `id` is `v1`, `v2`, … */
+export interface VoiceInfo {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A change to the server's voice memory; `speaker` is the PWA key (`ears:v3` or `S1:2`). */
+export type VoiceControl =
+  | { readonly type: 'remember'; readonly speaker: string; readonly name: string }
+  | { readonly type: 'rename'; readonly speaker: string; readonly name: string }
+  | { readonly type: 'forget'; readonly speaker: string };
 
 export type EngineErrorKind = 'mic' | 'connect' | 'auth' | 'replaced' | 'engine';
 
@@ -18,6 +31,7 @@ export type EngineEvent =
   | { type: 'segment'; segment: Segment }
   | { type: 'drop'; key: string }
   | { type: 'speakers'; merge: Readonly<Record<string, string>> }
+  | { type: 'voices'; voices?: readonly VoiceInfo[]; error?: string }
   | { type: 'error'; kind: EngineErrorKind; detail?: string };
 
 /** Microphone audio as Int16 frames at the device's native rate. Each `on…` call replaces the previous callback. */
@@ -36,4 +50,5 @@ export interface ListenOptions {
 export interface ListenEngine {
   start(input: AudioInput, options: ListenOptions, emit: (event: EngineEvent) => void): void;
   stop(): void;
+  control?(message: VoiceControl): void;
 }

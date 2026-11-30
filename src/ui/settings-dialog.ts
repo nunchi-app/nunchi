@@ -1,8 +1,13 @@
-import { LANGUAGES } from '../core/languages';
+import { LANGUAGES, language, type UiStrings } from '../core/languages';
 import { DEFAULT_SETTINGS, validateBaseUrl, type SettingsError } from '../core/storage';
 import { TEXT_SCALES, type Settings, type TextScale } from '../core/types';
 import { h, setAttrs } from './dom';
 import { createListeningFields } from './listening-fields';
+
+export interface RememberedVoice {
+  readonly key: string;
+  readonly name: string;
+}
 
 export interface SettingsHandlers {
   /**
@@ -11,6 +16,8 @@ export interface SettingsHandlers {
    */
   onSave(next: Settings, keyReentered: boolean): SettingsError | 'cancelled' | null;
   onClear(): void;
+  onForgetVoice(key: string): void;
+  rememberedVoices(): readonly RememberedVoice[];
 }
 
 export interface SettingsDialog {
@@ -24,7 +31,8 @@ const SCENE_PLACEHOLDER =
   "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Necmi = 네즈미";
 
 export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
-  const f = createFields();
+  const remembered = createRememberedVoices(handlers);
+  const f = createFields(remembered.root);
   let saved: Settings = DEFAULT_SETTINGS;
   let keyReentered = false;
   const title = h('h2', { class: 'settings__title', tabindex: '-1' }, 'Settings');
@@ -70,6 +78,7 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
       saved = settings;
       keyReentered = false;
       f.fill({ ...settings, ...prefill });
+      remembered.render(language(settings.langA).ui);
       chooseInitialFocus(settings, f.inputs.apiKey, title);
       error.textContent = '';
       notice.textContent = message ?? '';
@@ -79,7 +88,30 @@ export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog
   };
 }
 
-function createFields() {
+/** The remembered voices under Listening, rebuilt from the app on every open. */
+function createRememberedVoices(handlers: SettingsHandlers) {
+  const title = h('p', { class: 'settings__label' });
+  const list = h('ul', { class: 'settings__voices' });
+  const root = h('div', { class: 'settings__remembered', hidden: true }, title, list);
+
+  return {
+    root,
+    render(ui: UiStrings) {
+      const voices = handlers.rememberedVoices();
+      root.hidden = voices.length === 0;
+      title.textContent = ui.rememberedVoices;
+      list.replaceChildren(
+        ...voices.map((voice) => {
+          const forget = h('button', { type: 'button', class: 'settings__voice-forget' }, ui.forgetVoice);
+          forget.addEventListener('click', () => handlers.onForgetVoice(voice.key));
+          return h('li', { class: 'settings__voice' }, h('span', {}, voice.name), forget);
+        }),
+      );
+    },
+  };
+}
+
+function createFields(remembered: HTMLElement) {
   const apiKey = h('input', { name: 'apiKey', type: 'password', autocomplete: 'off', spellcheck: 'false' });
   const langA = languageSelect('langA');
   const langB = languageSelect('langB');
@@ -92,7 +124,7 @@ function createFields() {
   );
   const baseUrl = h('input', { name: 'baseUrl', type: 'text', inputmode: 'url', spellcheck: 'false', autocomplete: 'off' });
   const model = h('input', { name: 'model', type: 'text', spellcheck: 'false', autocomplete: 'off' });
-  const listening = createListeningFields();
+  const listening = createListeningFields(remembered);
   const advanced = h(
     'details',
     { class: 'settings__advanced' },

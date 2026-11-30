@@ -1,4 +1,4 @@
-import { language } from './core/languages';
+import { language, type VoiceError } from './core/languages';
 import { buildLiveMessages, buildMessages, cleanTranslation, displayText } from './core/prompt';
 import { createSerialQueue, type SerialQueue } from './core/queue';
 import { renameSpeaker, type SpeakerNames } from './core/speakers';
@@ -25,10 +25,12 @@ import { LiveTranslator, type LiveRequest, type LiveResult } from './listen/live
 import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './listen/present';
 import { allowedLanguages, route } from './listen/router';
 import { coalesce, segmentToMessage } from './listen/turns';
-import type { EngineEvent, ListenState, Segment } from './listen/types';
+import type { EngineEvent, ListenState, Segment, VoiceInfo } from './listen/types';
 import { createPane, type Pane, type PaneHandlers } from './ui/pane';
 import { createSeam, type Seam } from './ui/seam';
-import { createSettingsDialog, type SettingsDialog } from './ui/settings-dialog';
+import { createSettingsDialog, type RememberedVoice, type SettingsDialog } from './ui/settings-dialog';
+import { createSpeakerDialog, type SpeakerDialog } from './ui/speaker-dialog';
+import { createToast, type Toast } from './ui/toast';
 
 const FIRST_RUN = 'Welcome to Nunchi. Paste an API key to start. DeepSeek is the default; any OpenAI-compatible API works.';
 const NEED_KEY = 'Add an API key to start translating.';
@@ -47,6 +49,10 @@ class NunchiApp {
   private settings: Settings;
   private messages: readonly Message[];
   private names: SpeakerNames;
+  private voices: ReadonlyMap<string, string> = new Map(); // `ears:v3` → remembered name; kept across stops
+  private memory = false; // the engine has voice memory (a `voices` list arrived)
+  private memorySeen = false; // memory was available at least once this session
+  private speakerKey = '';
   private writer: SideId = 'a';
   private readonly streaming = new Map<string, string>();
   private readonly seeds = new Map<string, string>(); // a pending bubble's live translation, until the final one catches up
@@ -54,6 +60,8 @@ class NunchiApp {
   private readonly panes: Record<SideId, Pane>;
   private readonly seam: Seam;
   private readonly dialog: SettingsDialog;
+  private readonly speakerDialog: SpeakerDialog;
+  private readonly toasts: Record<SideId, Toast>;
   private readonly queue: SerialQueue;
   private readonly liveTranslator: LiveTranslator;
   private readonly listen: ListenController;
@@ -77,13 +85,22 @@ class NunchiApp {
       onRename: (key: string) => this.rename(key),
     };
     const familySpeakers = {
-      label: (key: string) => speakerLabel(key, this.names, language(this.settings.langB).ui),
+      label: (key: string) => speakerLabel(key, this.names, language(this.settings.langB).ui, this.voices),
     };
     this.panes = { a: createPane('a', handlers, ownerSpeakers), b: createPane('b', handlers, familySpeakers) };
+    this.toasts = { a: createToast(), b: createToast() };
+    this.panes.a.root.append(this.toasts.a.root);
+    this.panes.b.root.append(this.toasts.b.root);
     this.seam = createSeam({ onListen: () => this.toggleListen(), onSettings: () => this.openSettings() });
     this.dialog = createSettingsDialog({
       onSave: (next, keyReentered) => this.save(next, keyReentered),
       onClear: () => this.clear(),
+      onForgetVoice: (key) => this.forgetSpeaker(key),
+      rememberedVoices: () => this.rememberedVoices(),
+    });
+    this.speakerDialog = createSpeakerDialog({
+      onSave: (name, remember) => this.saveSpeaker(this.speakerKey, name, remember),
+      onForget: () => this.forgetSpeaker(this.speakerKey),
     });
     this.queue = createSerialQueue((id, signal) => this.translate(id, signal));
     this.liveTranslator = new LiveTranslator({
@@ -104,7 +121,7 @@ class NunchiApp {
   mount(): void {
     this.root.classList.add('table');
     this.root.replaceChildren(this.panes.b.root, this.seam.root, this.panes.a.root);
-    document.body.append(this.dialog.root);
+    document.body.append(this.dialog.root, this.speakerDialog.root);
     this.applySettings();
     this.onListenState('off');
     document.addEventListener('visibilitychange', () => {
@@ -205,6 +222,7 @@ class NunchiApp {
     this.seam.setListen(state);
     this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, this.settings.earsUrl));
     this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui, detail));
+    if (state !== 'listening') this.memory = false; // a reconnect must re-announce memory; names stay
     if (state === 'listening' || this.live.size === 0) return;
     this.live.clear(); // open captions belong to a stream that is gone
     this.liveTranslator.clear();
@@ -220,9 +238,14 @@ class NunchiApp {
       return this.renderLive();
     }
     if (event.type === 'speakers') this.mergeSpeakers(event.merge);
+    if (event.type === 'voices') {
+      if (event.error) return this.voiceError(event.error);
+      if (event.voices) this.setVoices(event.voices);
+    }
   }
 
   private onSegment(segment: Segment): void {
+    if (segment.name && segment.speaker) this.rememberSegmentName(segment.speaker, segment.name);
     if (!segment.final) {
       this.live.set(segment.key, segment);
       this.liveTranslator.update(segment);
@@ -255,27 +278,95 @@ class NunchiApp {
 
   /** When the engine merges two labels, a name moves to the surviving label (old messages keep theirs). */
   private mergeSpeakers(merge: Readonly<Record<string, string>>): void {
-    const next = Object.entries(merge).reduce<SpeakerNames>(
-      (names, [from, to]) => (names[from] && !names[to] ? renameSpeaker(names, to, names[from]) : names),
-      this.names,
-    );
-    if (next === this.names) return;
+    const next = Object.entries(merge).reduce<SpeakerNames>((names, [from, to]) => {
+      if (to.startsWith('ears:')) return renameSpeaker(names, from, ''); // the remembered name comes from the server
+      if (from.startsWith('ears:')) return names; // forgotten: the session label starts unnamed
+      const name = names[from];
+      return name && !names[to] ? renameSpeaker(names, to, name) : names;
+    }, this.names);
+    const forgotten = Object.keys(merge).filter((from) => from.startsWith('ears:'));
+    const voices = this.forgetVoices(forgotten);
+    const namesChanged = next !== this.names;
+    const voicesChanged = voices !== this.voices;
     this.names = next;
-    saveSpeakerNames(next, this.storage);
-    this.renderAll();
+    this.voices = voices;
+    if (namesChanged) saveSpeakerNames(next, this.storage);
+    if (namesChanged || voicesChanged) this.renderAll();
   }
 
-  private rename(key: string): void {
-    const input = window.prompt(language(this.settings.langA).ui.renameSpeaker, this.names[key] ?? '');
-    if (input === null) return;
-    this.names = renameSpeaker(this.names, key, input);
-    saveSpeakerNames(this.names, this.storage);
+  private voiceError(error: string): void {
+    const errors = language(this.settings.langA).ui.voiceErrors;
+    this.toasts.a.show(errors[error as VoiceError]);
+  }
+
+  private setVoices(voices: readonly VoiceInfo[]): void {
+    this.voices = new Map(voices.map((voice) => [`ears:${voice.id}`, voice.name]));
+    this.memory = true;
+    this.memorySeen = true;
     this.renderAll();
     this.renderLive();
   }
 
+  private rememberSegmentName(key: string, name: string): void {
+    this.voices = new Map(this.voices).set(key, name);
+  }
+
+  private forgetVoices(keys: readonly string[]): ReadonlyMap<string, string> {
+    if (keys.length === 0) return this.voices;
+    const voices = new Map(this.voices);
+    keys.forEach((key) => voices.delete(key));
+    return voices;
+  }
+
+  private rememberedVoices(): readonly RememberedVoice[] {
+    if (!this.memorySeen) return [];
+    return [...this.voices]
+      .filter(([key]) => key.startsWith('ears:'))
+      .map(([key, name]) => ({ key, name }));
+  }
+
+  // The server owns the resulting names; its next voices list updates the labels.
+  private rememberVoice(key: string, name: string): void {
+    this.listen.control({ type: 'remember', speaker: key, name });
+  }
+
+  private forgetVoice(key: string): void {
+    this.listen.control({ type: 'forget', speaker: key });
+  }
+
+  private renameVoice(key: string, name: string): void {
+    this.listen.control({ type: 'rename', speaker: key, name });
+  }
+
+  private rename(key: string): void {
+    const remembered = key.startsWith('ears:');
+    const named = this.voices.get(key) ?? this.names[key];
+    this.speakerKey = key;
+    this.speakerDialog.open({
+      name: named ?? '',
+      remembered,
+      canRemember: this.memory && !remembered,
+      ui: language(this.settings.langA).ui,
+    });
+  }
+
+  private saveSpeaker(key: string, name: string, remember: boolean): void {
+    if (key.startsWith('ears:')) return this.renameVoice(key, name); // the server renames a remembered voice
+    this.names = renameSpeaker(this.names, key, name); // an empty name clears it, as before
+    saveSpeakerNames(this.names, this.storage);
+    this.renderAll();
+    this.renderLive();
+    if (remember) this.rememberVoice(key, name); // shown at once; the server's list confirms it
+  }
+
+  private forgetSpeaker(key: string): void {
+    const ui = language(this.settings.langA).ui;
+    if (!window.confirm(ui.forgetConfirm.replace('{name}', this.speakerLabel(key)))) return;
+    this.forgetVoice(key);
+  }
+
   private speakerLabel(key: string): string {
-    return speakerLabel(key, this.names, language(this.settings.langA).ui);
+    return speakerLabel(key, this.names, language(this.settings.langA).ui, this.voices);
   }
 
   private save(next: Settings, keyReentered: boolean): SettingsError | 'cancelled' | null {
@@ -365,7 +456,7 @@ class NunchiApp {
     const translation = (key: string) => this.liveTranslator.translation(key);
     this.panes.a.renderLive(liveEntries(live, 'a', langB, (key) => this.speakerLabel(key), translation));
     this.panes.b.renderLive(
-      liveEntries(live, 'b', langB, (key) => speakerLabel(key, this.names, language(langB).ui), translation),
+      liveEntries(live, 'b', langB, (key) => speakerLabel(key, this.names, language(langB).ui, this.voices), translation),
     );
   }
 

@@ -143,6 +143,7 @@ textarea {
 }
 
 .pane {
+  position: relative; /* anchors the toast at the bottom of this half */
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -855,6 +856,90 @@ button.bubble__speaker:hover {
   border: 0;
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* ── Speaker dialog ── */
+
+.speaker-dialog {
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.speaker-dialog__remember {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.speaker-dialog__forget {
+  justify-self: start;
+  min-height: var(--touch);
+  padding: 0 1rem;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speaker-dialog__forget:hover {
+  background: var(--line);
+}
+
+/* ── Remembered voices (Settings, Listening) ── */
+
+.settings__remembered {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.settings__voices {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings__voice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--touch);
+}
+
+.settings__voice-forget {
+  min-height: var(--touch);
+  padding: 0 1rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings__voice-forget:hover {
+  background: var(--line);
+}
+
+/* ── Toast: a short message at the bottom of a pane ── */
+
+.toast {
+  position: absolute;
+  inset-inline: 0.875rem;
+  bottom: calc(0.875rem + env(safe-area-inset-bottom));
+  z-index: 2;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0.875rem;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* ── Motion ── */

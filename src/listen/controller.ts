@@ -1,4 +1,4 @@
-import type { AudioInput, EngineEvent, ListenEngine, ListenOptions, ListenState } from './types';
+import type { AudioInput, EngineEvent, ListenEngine, ListenOptions, ListenState, VoiceControl } from './types';
 
 /** Waits before each reconnect attempt; after the last one Listen gives up. */
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 8000];
@@ -42,6 +42,11 @@ export class ListenController {
 
   stop(): void {
     this.halt('off');
+  }
+
+  /** Voice memory changes go to the engine that is listening; engines without memory ignore them. */
+  control(message: VoiceControl): void {
+    this.engine?.control?.(message);
   }
 
   private async begin(allowedFrom: readonly ListenState[]): Promise<void> {

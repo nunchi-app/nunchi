@@ -154,4 +154,32 @@ describe('ListenController', () => {
     await c.start();
     expect(engines).toHaveLength(1);
   });
+
+  it('forwards voice control to an engine that supports it', async () => {
+    const control = vi.fn();
+    const c = new ListenController(
+      {
+        openInput,
+        createEngine: () => ({ start: vi.fn(), stop: vi.fn(), control }),
+        options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5 }),
+      },
+      () => undefined,
+      () => undefined,
+    );
+    await c.start();
+    const message = { type: 'remember' as const, speaker: 'S1:2', name: 'Yebin' };
+    c.control(message);
+    expect(control).toHaveBeenCalledWith(message);
+  });
+
+  it('ignores voice control when the engine has no memory', async () => {
+    const c = controller();
+    await c.start();
+    expect(() => c.control({ type: 'forget', speaker: 'ears:v3' })).not.toThrow();
+  });
+
+  it('ignores voice control before an engine exists', () => {
+    const c = controller();
+    expect(() => c.control({ type: 'forget', speaker: 'ears:v3' })).not.toThrow();
+  });
 });

@@ -1,7 +1,19 @@
-import type { AudioInput, EngineErrorKind, EngineEvent, ListenEngine, ListenOptions, Segment } from './types';
+import type {
+  AudioInput,
+  EngineErrorKind,
+  EngineEvent,
+  ListenEngine,
+  ListenOptions,
+  Segment,
+  VoiceControl,
+  VoiceInfo,
+} from './types';
 
 export const PING_MS = 15_000;
 const OPEN = 1;
+const NAME_MAX = 24;
+const VOICE_ID = /^v\d+$/;
+const VOICE_ERRORS: readonly string[] = ['too_short', 'full', 'save', 'off'];
 
 interface SocketLike {
   readyState: number;
@@ -16,6 +28,12 @@ interface SocketLike {
 type SocketCtor = new (url: string) => SocketLike;
 type Emit = (event: EngineEvent) => void;
 type Raw = Record<string, unknown>;
+
+/** A remembered voice keeps its `ears:` key across sessions; everything else stays per session. */
+export const speakerKey = (session: string, id: string): string => (VOICE_ID.test(id) ? `ears:${id}` : `${session}:${id}`);
+
+/** The server's own label for a PWA key: `ears:v3` and `S1:2` become `v3` and `2`. */
+export const serverLabel = (key: string): string => key.slice(key.lastIndexOf(':') + 1);
 
 /** Client for the nunchi-ears protocol v1 (docs/designs/voice_design_draft.md §7). One connection per start(). */
 export class EarsEngine implements ListenEngine {
@@ -56,6 +74,13 @@ export class EarsEngine implements ListenEngine {
     socket?.close(1000);
   }
 
+  control(message: VoiceControl): void {
+    const socket = this.socket;
+    if (!this.ready || socket?.readyState !== OPEN) return;
+    const name = message.type === 'forget' ? undefined : message.name;
+    socket.send(JSON.stringify({ type: message.type, speaker: serverLabel(message.speaker), ...(name && { name }) }));
+  }
+
   private hello(input: AudioInput, options: ListenOptions) {
     const { languages, maxSpeakers } = options;
     return { type: 'hello', token: this.token, sampleRate: input.sampleRate, languages, maxSpeakers };
@@ -70,7 +95,7 @@ export class EarsEngine implements ListenEngine {
     const msg = parse(data);
     if (!msg) return;
     if (msg.type === 'ready') return this.onReady(msg, emit);
-    const event = toEvent(msg, (id) => `${this.session}:${id}`);
+    const event = toEvent(msg, (id) => speakerKey(this.session, String(id)));
     if (event) emit(event);
   }
 
@@ -79,6 +104,8 @@ export class EarsEngine implements ListenEngine {
     this.ready = true;
     this.ping = setInterval(() => this.socket?.send(JSON.stringify({ type: 'ping', t: Date.now() })), PING_MS);
     emit({ type: 'state', state: 'listening', recording: msg.recording === true });
+    const voices = voiceList(msg.voices);
+    if (voices) emit({ type: 'voices', voices });
   }
 }
 
@@ -102,6 +129,8 @@ function toEvent(msg: Raw, key: (id: unknown) => string): EngineEvent | null {
       return { type: 'drop', key: key(msg.id) };
     case 'speakers':
       return { type: 'speakers', merge: rekey(msg.merge, key) };
+    case 'voices':
+      return toVoices(msg);
     case 'error':
       return { type: 'error', kind: ERROR_KINDS[String(msg.code)] ?? 'engine', detail: String(msg.message ?? '') };
     default:
@@ -112,6 +141,7 @@ function toEvent(msg: Raw, key: (id: unknown) => string): EngineEvent | null {
 function toSegment(msg: Raw, key: (id: unknown) => string): EngineEvent | null {
   if (typeof msg.text !== 'string' || typeof msg.language !== 'string') return null;
   const role = msg.role === 'owner' || msg.role === 'other' ? msg.role : null;
+  const name = voiceName(msg.name);
   const segment: Segment = {
     key: key(msg.id),
     speaker: msg.speaker === null || msg.speaker === undefined ? null : key(msg.speaker),
@@ -119,8 +149,34 @@ function toSegment(msg: Raw, key: (id: unknown) => string): EngineEvent | null {
     language: msg.language,
     text: msg.text,
     final: msg.final === true,
+    ...(name && { name }),
   };
   return { type: 'segment', segment };
+}
+
+function toVoices(msg: Raw): EngineEvent {
+  if (typeof msg.error === 'string' && VOICE_ERRORS.includes(msg.error)) return { type: 'voices', error: msg.error };
+  const voices = voiceList(msg.voices);
+  return voices ? { type: 'voices', voices } : { type: 'voices' };
+}
+
+function voiceList(raw: unknown): VoiceInfo[] | null {
+  if (!Array.isArray(raw)) return null;
+  const voices: VoiceInfo[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { id, name } = entry as Raw;
+    if (typeof id !== 'string' || !VOICE_ID.test(id)) continue;
+    const clean = voiceName(name);
+    if (clean) voices.push({ id, name: clean });
+  }
+  return voices;
+}
+
+function voiceName(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const name = raw.trim();
+  return name.length >= 1 && name.length <= NAME_MAX ? name : undefined;
 }
 
 function rekey(merge: unknown, key: (id: unknown) => string): Record<string, string> {

@@ -10,7 +10,7 @@ const TABLE_MIN = 2;
 const TABLE_MAX = 12;
 
 /** The Listening part of Settings: engine, pairing, the owner's spoken languages and table size. */
-export function createListeningFields() {
+export function createListeningFields(extra?: HTMLElement) {
   const engine = h(
     'select',
     { name: 'engine' },
@@ -44,6 +44,7 @@ export function createListeningFields() {
     h('div', { class: 'settings__row' }, labelled('Address', earsUrl), labelled('Token', earsToken)),
     h('div', { class: 'settings__field' }, h('span', { class: 'settings__label' }, 'I speak'), h('div', { class: 'settings__checks' }, ...speaks.map((s) => h('label', { class: 'settings__check' }, s.box, s.name)))),
     labelled('People at the table', tableSize, 'Nunchi will not invent more speakers than this.'),
+    extra,
   );
 
   return {

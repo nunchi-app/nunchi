@@ -40,8 +40,12 @@ const recordingMark = (detail: string | undefined, ui: UiStrings): string => (de
 const stopReason = (detail: string | undefined, ui: UiStrings): string =>
   ui.listenStopped[STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect'];
 
-export const speakerLabel = (key: string, names: SpeakerNames, ui: UiStrings): string =>
-  names[key] ?? `${ui.speaker} ${key.slice(key.lastIndexOf(':') + 1)}`;
+export const speakerLabel = (
+  key: string,
+  names: SpeakerNames,
+  ui: UiStrings,
+  voices?: ReadonlyMap<string, string> | null,
+): string => voices?.get(key) ?? names[key] ?? `${ui.speaker} ${key.slice(key.lastIndexOf(':') + 1).replace(/^v/u, '')}`;
 
 /** A stable chip colour index (0–5) for a speaker key. */
 export function speakerColor(key: string): number {

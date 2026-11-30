@@ -112,6 +112,111 @@ describe('EarsEngine', () => {
     expect(events).toContainEqual({ type: 'speakers', merge: { 'S1:5': 'S1:2' } });
   });
 
+  it('keys a remembered voice by its id and a session voice by its session', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    socket.receive({ type: 'segment', id: '12', speaker: 'v3', role: 'other', language: 'ko', text: '네', final: true });
+    socket.receive({ type: 'segment', id: '13', speaker: '2', role: 'other', language: 'ko', text: '네', final: true });
+    const speakers = events.flatMap((e) => (e.type === 'segment' ? [e.segment.speaker] : []));
+    expect(speakers).toEqual(['ears:v3', 'S1:2']);
+  });
+
+  it('rekeys both directions of a speaker merge', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    socket.receive({ type: 'speakers', merge: { '2': 'v3' } });
+    socket.receive({ type: 'speakers', merge: { 'v3': '7' } });
+    expect(events).toContainEqual({ type: 'speakers', merge: { 'S1:2': 'ears:v3' } });
+    expect(events).toContainEqual({ type: 'speakers', merge: { 'ears:v3': 'S1:7' } });
+  });
+
+  it('lists remembered voices from ready, trimming names and dropping bad entries', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({
+      type: 'ready',
+      session: 'S1',
+      voices: [
+        { id: 'v1', name: ' Yebin ' },
+        { id: 'x1', name: 'not a voice' },
+        { id: '1', name: 'session label' },
+        { id: 'v2', name: '   ' },
+        { id: 'v3', name: 7 },
+        { id: 'v4', name: 'a'.repeat(25) },
+      ],
+    });
+    expect(events).toContainEqual({ type: 'voices', voices: [{ id: 'v1', name: 'Yebin' }] });
+  });
+
+  it('treats an empty voice list as memory available, and no list as no memory', () => {
+    const first = start();
+    first.socket.open();
+    first.socket.receive({ type: 'ready', session: 'S1', voices: [] });
+    expect(events).toContainEqual({ type: 'voices', voices: [] });
+
+    events = [];
+    const second = start();
+    second.socket.open();
+    second.socket.receive({ type: 'ready', session: 'S2' });
+    expect(events.some((e) => e.type === 'voices')).toBe(false);
+  });
+
+  it.each(['too_short', 'full', 'save', 'off'])('passes the voices error %s', (error) => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'voices', error });
+    expect(events).toContainEqual({ type: 'voices', error });
+  });
+
+  it('drops an unknown voices error', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'voices', error: 'mystery' });
+    expect(events.filter((e) => e.type === 'voices')).toEqual([{ type: 'voices' }]);
+  });
+
+  it('passes a remembered name through on segments, trimmed, and drops invalid ones', () => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    const segment = (id: string, name: unknown) =>
+      socket.receive({ type: 'segment', id, speaker: 'v3', role: 'other', language: 'ko', text: '네', final: true, name });
+    segment('1', ' Yebin ');
+    segment('2', '   ');
+    segment('3', 'a'.repeat(25));
+    segment('4', 7);
+    const names = events.flatMap((e) => (e.type === 'segment' ? [e.segment.name] : []));
+    expect(names).toEqual(['Yebin', undefined, undefined, undefined]);
+  });
+
+  it('sends voice control only when ready, with the server label', () => {
+    const { engine, socket } = start();
+    socket.open();
+    engine.control?.({ type: 'remember', speaker: 'S1:2', name: 'Yebin' });
+    expect(socket.json()).toHaveLength(1); // the hello alone
+
+    socket.receive({ type: 'ready', session: 'S1' });
+    engine.control?.({ type: 'remember', speaker: 'S1:2', name: 'Yebin' });
+    engine.control?.({ type: 'rename', speaker: 'ears:v3', name: 'Yebin' });
+    engine.control?.({ type: 'forget', speaker: 'ears:v3' });
+    expect(socket.json().slice(-3)).toEqual([
+      { type: 'remember', speaker: '2', name: 'Yebin' },
+      { type: 'rename', speaker: 'v3', name: 'Yebin' },
+      { type: 'forget', speaker: 'v3' },
+    ]);
+  });
+
+  it('sends no voice control after the socket closes', () => {
+    const { engine, socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    socket.close();
+    engine.control?.({ type: 'forget', speaker: 'ears:v3' });
+    expect(socket.json().filter((m) => m.type === 'forget')).toHaveLength(0);
+  });
+
   it.each([
     ['auth', 'auth'],
     ['replaced', 'replaced'],
