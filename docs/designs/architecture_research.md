@@ -90,11 +90,23 @@ remaining PWA work (owner routing, "This is me", live caption hand-off) is engin
 both. Earbuds come after captions work: Qwen LiveTranslate (cloud) or Qwen3-TTS (local) with consented
 owner-only cloning.
 
-Open decisions for the owner:
-1. Is sending dinner audio to a cloud service (Soniox; US/EU/JP data regions) acceptable, as the default
-   or only as an option?
-2. May the next dinner be recorded (everyone at the table agreeing) so engines can be compared on real
-   audio? The recording stays on the owner's Mac.
+### Decisions (the owner, 2026-11-30)
+
+1. **Path C**: Soniox now, our own engine measured against it.
+2. **Cloud only as an option**: the default engine stays nunchi-ears on the Mac; Soniox is chosen in Settings.
+3. **Record the next dinner** with everyone's agreement; the recording stays on the Mac.
+
+### Roadmap that follows
+
+Because the default engine is our own, its live experience comes first:
+
+| # | Work | Repo |
+|---|---|---|
+| 1 | Consented recording: `nunchi-ears --record` saves each session's 16 kHz audio and the messages sent, on the Mac only; `ready` carries `recording: true` and both halves of the PWA show a recording mark while listening | ears + PWA |
+| 2 | v3 P3: owner's Korean "as said", sticky owner, "This is me" | both |
+| 3 | v3 P4: live translation of partials, captions on both halves | PWA |
+| 4 | Soniox engine option (BYOK, temporary keys, its live translation, speaker and language per token) | PWA |
+| 5 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears |
 
 ## Sources
 
