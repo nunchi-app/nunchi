@@ -108,6 +108,7 @@ Because the default engine is our own, its live experience comes first:
 | 3 | v3 P4: live translation of partials, captions on both halves | PWA | done (`e141542`) |
 | 4 | **Voice memory** (owner's idea, 2026-11-30): people named once are recognised in later sessions | ears + PWA | done (`7634f91`, `19c8418`, `c52bd8d`, `d2ebc65`) |
 | 5 | Soniox engine option (BYOK, temporary keys, speaker and language per token; DeepSeek still translates) | PWA | built (`d28a113`), not yet tried on the live service |
+| 5a | The phone sends 16 kHz instead of 48 kHz (low-pass and decimate in the capture worklet): ~115 MB per hour of listening on mobile data instead of ~350 MB, for both engines | PWA | done (`42ceca8`) |
 | 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
 
 ### Voice memory: rules it must keep
