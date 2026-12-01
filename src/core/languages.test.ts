@@ -11,7 +11,7 @@ describe('languages', () => {
     const { errors, listenStopped, voiceErrors, ...strings } = lang.ui;
     Object.values(strings).forEach((s) => expect(s.trim()).not.toBe(''));
     ERROR_KINDS.forEach((kind) => expect(errors[kind]?.trim(), kind).toBeTruthy());
-    (['mic', 'auth', 'connect', 'replaced'] as const).forEach((k) => expect(listenStopped[k]?.trim(), k).toBeTruthy());
+    (['mic', 'auth', 'quota', 'connect', 'replaced'] as const).forEach((k) => expect(listenStopped[k]?.trim(), k).toBeTruthy());
     (['too_short', 'full', 'save', 'off'] as const).forEach((k) => expect(voiceErrors[k]?.trim(), k).toBeTruthy());
     expect(lang.endonym && lang.promptName && lang.promptNotes).toBeTruthy();
   });

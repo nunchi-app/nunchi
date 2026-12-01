@@ -9,11 +9,13 @@ const TABLE_MIN = 2;
 const TABLE_MAX = 12;
 const EARS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const SCENE_MAX = 1_000;
+const KEY_MAX = 200;
 
 export const DEFAULT_SETTINGS: Settings = {
   engine: 'off',
   earsUrl: '',
   earsToken: '',
+  sonioxKey: '',
   speaks: ['en'],
   tableSize: 5,
   apiKey: '',
@@ -44,7 +46,7 @@ export const validateBaseUrl = (raw: string): string | null => normalizeUrl(raw,
 export const validateWsUrl = (raw: string): string | null => normalizeUrl(raw, 'wss:');
 
 export interface SettingsError {
-  field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken';
+  field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken' | 'sonioxKey';
   message: string;
 }
 
@@ -62,7 +64,7 @@ export function validateSettings(prev: Settings, next: Settings, keyReentered = 
   if (!SENDABLE_KEY.test(next.apiKey)) {
     return { field: 'apiKey', message: 'Paste the key again: it contains spaces, non-Latin letters or invisible characters.' };
   }
-  return earsError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
+  return earsError(next) ?? sonioxError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
 }
 
 export const isEarsToken = (token: string): boolean => EARS_TOKEN.test(token);
@@ -71,6 +73,14 @@ function earsError(next: Settings): SettingsError | null {
   if (next.engine !== 'ears') return null;
   if (!validateWsUrl(next.earsUrl)) return { field: 'earsUrl', message: 'Use the wss:// address nunchi-ears printed.' };
   if (!EARS_TOKEN.test(next.earsToken)) return { field: 'earsToken', message: 'Paste the token nunchi-ears printed.' };
+  return null;
+}
+
+function sonioxError(next: Settings): SettingsError | null {
+  if (next.engine !== 'soniox') return null;
+  if (!next.sonioxKey || next.sonioxKey.length > KEY_MAX || !SENDABLE_KEY.test(next.sonioxKey)) {
+    return { field: 'sonioxKey', message: 'Paste your Soniox API key.' };
+  }
   return null;
 }
 
@@ -166,13 +176,20 @@ function sanitizeLanguages(raw: Raw): { langA: string; langB: string } {
 function sanitizeListening(raw: Raw, langA: string, langB: string) {
   const d = DEFAULT_SETTINGS;
   return {
-    engine: raw.engine === 'ears' ? ('ears' as const) : d.engine,
+    engine: sanitizeEngine(raw.engine),
     earsUrl: validateWsUrl(str(raw.earsUrl, '')) ?? d.earsUrl,
     earsToken: EARS_TOKEN.test(str(raw.earsToken, '')) ? str(raw.earsToken, '') : d.earsToken,
+    sonioxKey: sanitizeSonioxKey(str(raw.sonioxKey, '')),
     speaks: sanitizeSpeaks(raw.speaks, langA, langB),
     tableSize: sanitizeTableSize(raw.tableSize),
   };
 }
+
+const sanitizeEngine = (value: unknown): Settings['engine'] =>
+  value === 'ears' || value === 'soniox' ? value : DEFAULT_SETTINGS.engine;
+
+/** The key is a string of at most 200 characters; a longer leftover is dropped rather than stored forever. */
+const sanitizeSonioxKey = (value: string): string => (value.length <= KEY_MAX ? value : DEFAULT_SETTINGS.sonioxKey);
 
 function sanitizeSpeaks(value: unknown, langA: string, langB: string): string[] {
   const speaks = Array.isArray(value) ? value.filter((l): l is string => isLang(l) && l !== langB) : [];

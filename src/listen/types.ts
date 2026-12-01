@@ -24,7 +24,7 @@ export type VoiceControl =
   | { readonly type: 'rename'; readonly speaker: string; readonly name: string }
   | { readonly type: 'forget'; readonly speaker: string };
 
-export type EngineErrorKind = 'mic' | 'connect' | 'auth' | 'replaced' | 'engine';
+export type EngineErrorKind = 'mic' | 'connect' | 'auth' | 'quota' | 'replaced' | 'engine';
 
 export type EngineEvent =
   | { type: 'state'; state: 'listening' | 'stopped'; recording?: boolean }

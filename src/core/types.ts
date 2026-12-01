@@ -32,12 +32,14 @@ export interface Message {
 export const TEXT_SCALES = [1, 1.25, 1.5] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 
-export type ListenEngineKind = 'off' | 'ears';
+export type ListenEngineKind = 'off' | 'ears' | 'soniox';
 
 export interface Settings {
   readonly engine: ListenEngineKind;
   readonly earsUrl: string;
   readonly earsToken: string;
+  /** Soniox API key (BYOK); sent only to api.soniox.com to mint a single-use stream key. */
+  readonly sonioxKey: string;
   /** Languages the owner speaks aloud; the first is their main one. */
   readonly speaks: readonly string[];
   /** Upper bound for speaker labels the engine may create. */

@@ -26,6 +26,37 @@ if (!HTMLDialogElement.prototype.showModal) {
   };
 }
 
+class FakeWs {
+  static all: FakeWs[] = [];
+  readyState = 0;
+  binaryType = '';
+  sent: (string | ArrayBufferView)[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(
+    readonly url: string,
+    readonly protocols: string[],
+  ) {
+    FakeWs.all.push(this);
+  }
+  send(data: string | ArrayBufferView) {
+    this.sent.push(data);
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  receive(msg: object) {
+    this.onmessage?.({ data: JSON.stringify(msg) });
+  }
+}
+
 const EARS = { engine: 'ears' as const, earsUrl: 'wss://abc.trycloudflare.com', earsToken: 'tok' };
 let root: HTMLElement;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -87,6 +118,7 @@ beforeEach(() => {
   root = document.createElement('main');
   document.body.append(root);
   engines = [];
+  FakeWs.all = [];
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -664,5 +696,97 @@ describe('voice memory', () => {
     seed();
     mount();
     expect(document.querySelector<HTMLElement>('.settings__remembered')!.hidden).toBe(true);
+  });
+});
+
+describe('Soniox', () => {
+  const settingsDialog = () => document.querySelector<HTMLDialogElement>('.settings-dialog')!;
+  const engineSelect = () => document.querySelector<HTMLSelectElement>('.settings-dialog [name="engine"]')!;
+  const field = (name: string) => document.querySelector<HTMLInputElement>(`.settings-dialog [name="${name}"]`)!;
+  const hiddenField = (name: string) => Boolean(field(name).closest('[hidden]'));
+  const openSettings = () => root.querySelector<HTMLButtonElement>('.seam__settings')!.click();
+  const choose = (value: string) => {
+    engineSelect().value = value;
+    engineSelect().dispatchEvent(new Event('change'));
+  };
+  const mountDefault = () => {
+    const input: AudioInput = { sampleRate: 48000, onFrame: () => undefined, onInterrupt: (cb) => (interrupt = cb), stop: vi.fn() };
+    mountApp(root, localStorage, { openInput: () => Promise.resolve(input) });
+  };
+
+  it('shows only the chosen engine fields, with a help line that names where audio goes', () => {
+    seed({ engine: 'ears' });
+    mount();
+    openSettings();
+    expect(hiddenField('earsUrl')).toBe(false);
+    expect(hiddenField('sonioxKey')).toBe(true);
+
+    choose('soniox');
+    expect(hiddenField('earsUrl')).toBe(true);
+    expect(hiddenField('sonioxKey')).toBe(false);
+    expect(hiddenField('tableSize')).toBe(true);
+    expect(document.querySelector('.settings__listening .settings__help')!.textContent).toContain('Soniox');
+
+    choose('ears');
+    expect(hiddenField('earsUrl')).toBe(false);
+    expect(hiddenField('sonioxKey')).toBe(true);
+    expect(hiddenField('tableSize')).toBe(false);
+    expect(document.querySelector('.settings__listening .settings__help')!.textContent).toContain('nunchi-ears');
+  });
+
+  it('requires the Soniox key before saving Soniox and focuses the field', () => {
+    seed({ engine: 'ears' });
+    mount();
+    openSettings();
+    choose('soniox');
+    field('sonioxKey').value = '';
+    settingsDialog().querySelector('form')!.requestSubmit();
+
+    expect(document.querySelector('.settings__error')!.textContent).toBe('Paste your Soniox API key.');
+    expect(document.activeElement).toBe(field('sonioxKey'));
+    expect(settingsDialog().open).toBe(true);
+
+    field('sonioxKey').value = 'snx-test-key';
+    settingsDialog().querySelector('form')!.requestSubmit();
+    expect(settingsDialog().open).toBe(false);
+    expect(JSON.parse(localStorage.getItem('nunchi.settings.v1')!).engine).toBe('soniox');
+  });
+
+  it('creates a Soniox engine with the saved key and shows Listening · Soniox', async () => {
+    seed({ engine: 'soniox', sonioxKey: 'snx-test-key' });
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ api_key: 'snx_temp' }), { status: 200 }));
+    vi.stubGlobal('WebSocket', FakeWs);
+    mountDefault();
+    listenButton().click();
+    await flush();
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.soniox.com/v1/auth/temporary-api-key');
+    expect(init.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer snx-test-key' }));
+
+    const socket = FakeWs.all.at(-1)!;
+    expect(socket.protocols).toEqual(['soniox-api-key', 'snx_temp']);
+    socket.open();
+    socket.receive({ tokens: [] });
+    expect(status('a')).toBe('Listening · Soniox');
+  });
+
+  it('clears the remembered nunchi-ears voices when the engine changes', async () => {
+    seed();
+    fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));
+    mount();
+    await startListening();
+    emit({ type: 'voices', voices: [{ id: 'v3', name: 'Yebin' }] });
+    emit(segment({ speaker: 'ears:v3', final: true }));
+    await vi.waitFor(() => expect(chipLabels('a')).toEqual(['Yebin']));
+
+    openSettings();
+    choose('soniox');
+    field('sonioxKey').value = 'snx-test-key';
+    settingsDialog().querySelector('form')!.requestSubmit();
+
+    openSettings();
+    expect(document.querySelector<HTMLElement>('.settings__remembered')!.hidden).toBe(true);
+    expect(chipLabels('a')).toEqual(['Speaker 3']);
   });
 });

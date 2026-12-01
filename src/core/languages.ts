@@ -31,7 +31,7 @@ export interface UiStrings {
   listenStopped: Record<ListenStop, string>;
 }
 
-export type ListenStop = 'mic' | 'auth' | 'connect' | 'replaced';
+export type ListenStop = 'mic' | 'auth' | 'quota' | 'connect' | 'replaced';
 export type VoiceError = 'too_short' | 'full' | 'save' | 'off';
 
 export interface Language {
@@ -85,6 +85,7 @@ export const LANGUAGES: readonly Language[] = [
       listenStopped: {
         mic: "Microphone blocked. Allow it in the browser's site settings.",
         auth: 'nunchi-ears rejected the token. Check Settings.',
+        quota: 'Soniox stopped: check your Soniox balance and limits.',
         connect: "Can't reach nunchi-ears. Is it running on your Mac?",
         replaced: 'Listening moved to another device.',
       },
@@ -141,6 +142,7 @@ export const LANGUAGES: readonly Language[] = [
       listenStopped: {
         mic: 'Mikrofon engelli. Tarayıcının site ayarlarından izin verin.',
         auth: 'nunchi-ears şifreyi reddetti. Ayarları kontrol edin.',
+        quota: 'Soniox durdu: Soniox bakiyenizi ve limitlerinizi kontrol edin.',
         connect: "nunchi-ears'a ulaşılamıyor. Mac'inizde çalışıyor mu?",
         replaced: 'Dinleme başka bir cihaza geçti.',
       },
@@ -202,6 +204,7 @@ export const LANGUAGES: readonly Language[] = [
       listenStopped: {
         mic: '마이크가 차단되어 있어요. 브라우저 사이트 설정에서 허용해 주세요.',
         auth: 'nunchi-ears가 토큰을 거부했어요. 설정을 확인해 주세요.',
+        quota: 'Soniox가 중지되었어요: Soniox 잔액과 한도를 확인해 주세요.',
         connect: 'nunchi-ears에 연결할 수 없어요. Mac에서 실행 중인지 확인해 주세요.',
         replaced: '다른 기기에서 듣기를 시작했어요.',
       },

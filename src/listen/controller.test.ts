@@ -114,6 +114,15 @@ describe('ListenController', () => {
     expect(states.at(-1)).toEqual(['off', 'replaced']);
   });
 
+  it('fails without retrying on a quota error, like a rejected key', async () => {
+    const c = controller();
+    await c.start();
+    emitToApp({ type: 'error', kind: 'quota', detail: 'limits' });
+    expect(states.at(-1)).toEqual(['failed', 'quota']);
+    emitToApp({ type: 'state', state: 'stopped' });
+    expect(lastState()).toBe('failed');
+  });
+
   it('fails with "mic" when the microphone cannot be opened', async () => {
     openInput.mockRejectedValueOnce(new Error('NotAllowedError'));
     const c = controller();

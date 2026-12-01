@@ -20,12 +20,13 @@ import type { ErrorKind, Message, Settings, SideId } from './core/types';
 import { openMicrophone } from './listen/capture';
 import { ListenController, type ListenDeps } from './listen/controller';
 import { EarsEngine } from './listen/ears';
+import { SonioxEngine } from './listen/soniox';
 import { parsePairingLink } from './listen/pairing';
 import { LiveTranslator, type LiveRequest, type LiveResult } from './listen/live-translator';
 import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './listen/present';
 import { allowedLanguages, route } from './listen/router';
 import { coalesce, segmentToMessage } from './listen/turns';
-import type { EngineEvent, ListenState, Segment, VoiceInfo } from './listen/types';
+import type { EngineEvent, ListenEngine, ListenState, Segment, VoiceInfo } from './listen/types';
 import { createPane, type Pane, type PaneHandlers } from './ui/pane';
 import { createSeam, type Seam } from './ui/seam';
 import { createSettingsDialog, type RememberedVoice, type SettingsDialog } from './ui/settings-dialog';
@@ -110,7 +111,7 @@ class NunchiApp {
     this.listen = new ListenController(
       {
         openInput: hooks.openInput ?? (() => openMicrophone()),
-        createEngine: hooks.createEngine ?? (() => new EarsEngine(this.settings.earsUrl, this.settings.earsToken)),
+        createEngine: hooks.createEngine ?? (() => createEngine(this.settings)),
         options: () => ({ languages: allowedLanguages(this.settings), maxSpeakers: this.settings.tableSize }),
       },
       (state, detail) => this.onListenState(state, detail),
@@ -220,7 +221,7 @@ class NunchiApp {
 
   private onListenState(state: ListenState, detail?: string): void {
     this.seam.setListen(state);
-    this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, this.settings.earsUrl));
+    this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, listenSource(this.settings)));
     this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui, detail));
     if (state !== 'listening') this.memory = false; // a reconnect must re-announce memory; names stay
     if (state === 'listening' || this.live.size === 0) return;
@@ -325,6 +326,15 @@ class NunchiApp {
       .map(([key, name]) => ({ key, name }));
   }
 
+  /** Remembered voices belong to nunchi-ears; another engine starts with an empty list. */
+  private clearVoiceMemory(): void {
+    this.memorySeen = false;
+    const voices = new Map(this.voices);
+    for (const key of voices.keys()) if (key.startsWith('ears:')) voices.delete(key);
+    this.voices = voices;
+    this.renderLive();
+  }
+
   // The server owns the resulting names; its next voices list updates the labels.
   private rememberVoice(key: string, name: string): void {
     this.listen.control({ type: 'remember', speaker: key, name });
@@ -377,6 +387,7 @@ class NunchiApp {
     const previous = this.settings;
     this.settings = normalize(next);
     saveSettings(this.settings, this.storage);
+    if (previous.engine !== this.settings.engine) this.clearVoiceMemory(); // another engine's voice names mean nothing here
     if (listeningChanged(previous, this.settings)) this.listen.stop(); // the next tap uses the new engine settings
     if (languagesChanged) this.clear();
     this.applySettings();
@@ -465,9 +476,18 @@ class NunchiApp {
   }
 }
 
-const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'speaks', 'tableSize'] as const;
+const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'sonioxKey', 'speaks', 'tableSize'] as const;
 const listeningChanged = (a: Settings, b: Settings) =>
   LISTENING_FIELDS.some((field) => JSON.stringify(a[field]) !== JSON.stringify(b[field]));
+
+/** The owner's status line names Soniox; nunchi-ears shows its address instead. */
+const listenSource = (settings: Settings): string => (settings.engine === 'soniox' ? 'Soniox' : settings.earsUrl);
+
+function createEngine(settings: Settings): ListenEngine {
+  return settings.engine === 'soniox'
+    ? new SonioxEngine(settings.sonioxKey, settings.scene)
+    : new EarsEngine(settings.earsUrl, settings.earsToken);
+}
 
 /** Settings as stored: normalized addresses, and spoken languages that never include the guest language. */
 function normalize(next: Settings): Settings {

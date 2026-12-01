@@ -80,7 +80,7 @@ export class ListenController {
   }
 
   private failure(kind: string): void {
-    if (kind === 'auth' || kind === 'mic') this.halt('failed', kind);
+    if (kind === 'auth' || kind === 'mic' || kind === 'quota') this.halt('failed', kind);
     else if (kind === 'replaced') this.halt('off', kind);
     // other errors are followed by a close, which reconnects
   }

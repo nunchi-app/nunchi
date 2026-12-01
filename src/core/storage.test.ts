@@ -84,6 +84,7 @@ describe('loadSettings / saveSettings', () => {
       engine: 'ears',
       earsUrl: 'wss://abc.trycloudflare.com',
       earsToken: 'Tok_en-123',
+      sonioxKey: '',
       speaks: ['tr', 'ko'],
       tableSize: 7,
     };
@@ -132,6 +133,22 @@ describe('loadSettings / saveSettings', () => {
       speaks: ['en'],
       tableSize: 5,
     });
+  });
+
+  it('round-trips a Soniox engine and key', () => {
+    const storage = memoryStorage();
+    const settings: Settings = { ...DEFAULT_SETTINGS, engine: 'soniox', sonioxKey: 'snx-abc123' };
+    saveSettings(settings, storage);
+    expect(loadSettings(storage)).toEqual(settings);
+  });
+
+  it('keeps a Soniox key only within 200 characters', () => {
+    const stored = (sonioxKey: unknown) =>
+      loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ ...DEFAULT_SETTINGS, engine: 'soniox', sonioxKey }) })).sonioxKey;
+    expect(stored('snx-abc')).toBe('snx-abc');
+    expect(stored('x'.repeat(200))).toHaveLength(200);
+    expect(stored('x'.repeat(201))).toBe('');
+    expect(stored(42)).toBe('');
   });
 
   it('falls back to the reading language when the owner lists no spoken language', () => {
@@ -246,6 +263,18 @@ describe('validateSettings', () => {
     expect(validateSettings(prev, { ...ears, earsUrl: 'ws://192.168.1.5' })?.field).toBe('earsUrl');
     expect(validateSettings(prev, { ...ears, earsToken: '' })?.field).toBe('earsToken');
     expect(validateSettings(prev, { ...ears, engine: 'off', earsUrl: '', earsToken: '' })).toBeNull();
+  });
+
+  it('requires a printable Soniox key of at most 200 characters when listening uses Soniox', () => {
+    const soniox = { ...prev, engine: 'soniox' as const, sonioxKey: 'snx-abc' };
+    expect(validateSettings(prev, soniox)).toBeNull();
+    expect(validateSettings(prev, { ...soniox, sonioxKey: '' })).toEqual({
+      field: 'sonioxKey',
+      message: 'Paste your Soniox API key.',
+    });
+    expect(validateSettings(prev, { ...soniox, sonioxKey: 'snx abc' })?.field).toBe('sonioxKey');
+    expect(validateSettings(prev, { ...soniox, sonioxKey: 'x'.repeat(201) })?.field).toBe('sonioxKey');
+    expect(validateSettings(prev, { ...soniox, sonioxKey: 'x'.repeat(200) })).toBeNull();
   });
 
   it('does not ask for a key when none was saved before', () => {

@@ -92,7 +92,7 @@ export class EarsEngine implements ListenEngine {
   }
 
   private receive(data: unknown, emit: Emit): void {
-    const msg = parse(data);
+    const msg = parseMessage(data);
     if (!msg) return;
     if (msg.type === 'ready') return this.onReady(msg, emit);
     const event = toEvent(msg, (id) => speakerKey(this.session, String(id)));
@@ -109,13 +109,14 @@ export class EarsEngine implements ListenEngine {
   }
 }
 
-function parse(data: unknown): Raw | null {
+/** A text frame as a JSON object; malformed frames from a server are ignored, never fatal. */
+export function parseMessage(data: unknown): Raw | null {
   if (typeof data !== 'string') return null;
   try {
     const value: unknown = JSON.parse(data);
     return value && typeof value === 'object' ? (value as Raw) : null;
   } catch {
-    return null; // a malformed message from the server is ignored, not fatal
+    return null;
   }
 }
 

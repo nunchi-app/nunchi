@@ -15,6 +15,7 @@ describe('ownerStatus', () => {
     ['paused', 'hidden', 'Paused · tap the mic to resume'],
     ['failed', 'mic', "Microphone blocked. Allow it in the browser's site settings."],
     ['failed', 'auth', 'nunchi-ears rejected the token. Check Settings.'],
+    ['failed', 'quota', 'Soniox stopped: check your Soniox balance and limits.'],
     ['failed', 'connect', "Can't reach nunchi-ears. Is it running on your Mac?"],
     ['failed', 'weird', "Can't reach nunchi-ears. Is it running on your Mac?"],
     ['off', 'replaced', 'Listening moved to another device.'],

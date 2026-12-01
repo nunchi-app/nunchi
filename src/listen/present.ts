@@ -18,7 +18,7 @@ export interface LiveEntry {
   lang: string;
 }
 
-const STOPS: readonly string[] = ['mic', 'auth', 'connect', 'replaced'];
+const STOPS: readonly string[] = ['mic', 'auth', 'quota', 'connect', 'replaced'];
 
 /** Status line on the owner's half; null hides it. */
 export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, url: string): string | null {

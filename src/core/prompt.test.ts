@@ -13,6 +13,7 @@ const settings: Settings = {
   engine: 'off',
   earsUrl: '',
   earsToken: '',
+  sonioxKey: '',
   speaks: ['en'],
   tableSize: 5,
   apiKey: 'k',
