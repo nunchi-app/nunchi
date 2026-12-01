@@ -24,7 +24,7 @@ export default defineConfig({
   resolve: { preserveSymlinks: true },
   test: {
     coverage: {
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.ts', 'public/**/*.js'], // the worklet is plain JS, tested from src
       exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/listen/demo.ts'],
       reporter: ['text-summary', 'lcov'], // crapper and mutator read LCOV
     },

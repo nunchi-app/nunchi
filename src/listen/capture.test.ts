@@ -2,13 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openMicrophone } from './capture';
 
-function fakeAudio(state = 'running') {
+function fakeAudio(state = 'running', rate = 48000) {
   const track = { stop: vi.fn(), onended: null as (() => void) | null, onmute: null as (() => void) | null };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const port = { onmessage: null as ((e: { data: ArrayBuffer }) => void) | null };
   const contexts: FakeContext[] = [];
   class FakeContext {
-    sampleRate = 48000;
+    sampleRate = rate;
     state = state;
     onstatechange: (() => void) | null = null;
     audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
@@ -42,14 +42,35 @@ describe('openMicrophone', () => {
     });
   });
 
-  it('reports the native sample rate and passes worklet frames on as Int16', async () => {
+  it('reports 16 kHz at 48 kHz native and passes worklet frames on as Int16', async () => {
     const { port } = fakeAudio();
     const input = await openMicrophone('/w.js');
     const frames: Int16Array[] = [];
     input.onFrame((f) => frames.push(f));
     port.onmessage?.({ data: new Int16Array([1, -1]).buffer });
-    expect(input.sampleRate).toBe(48000);
+    expect(input.sampleRate).toBe(16000);
+    expect(AudioWorkletNode).toHaveBeenCalledWith(expect.anything(), 'nunchi-capture', {
+      numberOfOutputs: 0,
+      processorOptions: { factor: 3 },
+    });
     expect(Array.from(frames[0]!)).toEqual([1, -1]);
+  });
+
+  it('keeps the native rate when it cannot be decimated to 16 kHz', async () => {
+    const cases: [number, number, number][] = [
+      [44100, 44100, 1],
+      [16000, 16000, 1],
+      [96000, 16000, 6],
+    ];
+    for (const [rate, expected, factor] of cases) {
+      fakeAudio('running', rate);
+      const input = await openMicrophone('/w.js');
+      expect(input.sampleRate).toBe(expected);
+      expect(AudioWorkletNode).toHaveBeenCalledWith(expect.anything(), 'nunchi-capture', {
+        numberOfOutputs: 0,
+        processorOptions: { factor },
+      });
+    }
   });
 
   it('resumes a suspended context (iOS starts suspended)', async () => {

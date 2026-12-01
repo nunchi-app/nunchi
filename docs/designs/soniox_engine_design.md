@@ -15,7 +15,8 @@ Not in this increment:
   and names behave the same for both engines; Soniox translation can be tried later for latency.
 - Voice memory (Soniox speaker ids are per stream). The remember box stays hidden (no `control`).
 - Sending less audio (16 kHz or Opus). Both engines send 48 kHz PCM today: about 96 KB/s, ~350 MB per
-  hour of listening on mobile data. A separate change.
+  hour of listening on mobile data. A separate change; done 2026-12-01: the capture worklet low-passes and
+  decimates to 16 kHz, so both engines now get about 32 KB/s, ~115 MB per hour.
 
 ## 2. Key handling (BYOK, no backend)
 
