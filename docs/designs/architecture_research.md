@@ -110,6 +110,7 @@ Because the default engine is our own, its live experience comes first:
 | 5 | Soniox engine option (BYOK, temporary keys, speaker and language per token; DeepSeek still translates) | PWA | built (`d28a113`), not yet tried on the live service |
 | 5a | The phone sends 16 kHz instead of 48 kHz (low-pass and decimate in the capture worklet): ~115 MB per hour of listening on mobile data instead of ~350 MB, for both engines | PWA | done (`42ceca8`) |
 | 5b | Deepgram engine option (Nova-3 `multi`: ko, en, tr in one stream, speakers per word; BYOK key as the socket's `token` subprotocol; $200 free credit, then ~$0.47/h). Soniox and Deepgram share one cloud module; this also fixed two Soniox bugs (a key error said "nunchi-ears"; a dropped connection lost the sentence being spoken) and its browser `fetch` call. Design: `deepgram_engine_design.md` | PWA | built, not yet tried on the live service |
+| 5c | Word list (Settings → Words and names): names and the Korean words said inside English reach every engine (Whisper prompt with listed Hangul allowed in English lines, Deepgram keyterms, Soniox context terms) and DeepSeek. On synthetic clips: `yabin` → `Yebin`, `NEMSEE` → `냄새`, a lost `김치` kept. Design: `word_list_design.md` | ears + PWA | built, not yet tried in a real conversation |
 | 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
 
 ### Voice memory: rules it must keep
