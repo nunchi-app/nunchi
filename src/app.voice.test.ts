@@ -771,6 +771,69 @@ describe('Soniox', () => {
     expect(status('a')).toBe('Listening · Soniox');
   });
 
+  it('shows only the Deepgram key for Deepgram, with its own help line', () => {
+    seed({ engine: 'ears' });
+    mount();
+    openSettings();
+    choose('deepgram');
+    expect(hiddenField('deepgramKey')).toBe(false);
+    expect(hiddenField('sonioxKey')).toBe(true);
+    expect(hiddenField('earsUrl')).toBe(true);
+    expect(hiddenField('tableSize')).toBe(true);
+    expect(document.querySelector('.settings__listening .settings__help')!.textContent).toContain('Deepgram servers');
+
+    choose('soniox');
+    expect(hiddenField('deepgramKey')).toBe(true);
+  });
+
+  it('requires a Deepgram key of token characters before saving Deepgram and focuses the field', () => {
+    seed({ engine: 'ears' });
+    mount();
+    openSettings();
+    choose('deepgram');
+    field('deepgramKey').value = '"0123abcd"';
+    settingsDialog().querySelector('form')!.requestSubmit();
+
+    expect(document.querySelector('.settings__error')!.textContent).toBe('Paste your Deepgram API key.');
+    expect(document.activeElement).toBe(field('deepgramKey'));
+    expect(settingsDialog().open).toBe(true);
+
+    field('deepgramKey').value = '0123abcd';
+    settingsDialog().querySelector('form')!.requestSubmit();
+    expect(settingsDialog().open).toBe(false);
+    const saved = JSON.parse(localStorage.getItem('nunchi.settings.v1')!);
+    expect(saved.engine).toBe('deepgram');
+    expect(saved.deepgramKey).toBe('0123abcd');
+  });
+
+  it('creates a Deepgram engine with the key as its token and shows Listening · Deepgram', async () => {
+    seed({ engine: 'deepgram', deepgramKey: 'dg-test-key' });
+    vi.stubGlobal('WebSocket', FakeWs);
+    mountDefault();
+    listenButton().click();
+    await flush();
+
+    const socket = FakeWs.all.at(-1)!;
+    expect(socket.url.startsWith('wss://api.deepgram.com/v1/listen?')).toBe(true);
+    expect(socket.protocols).toEqual(['token', 'dg-test-key']);
+    socket.open();
+    socket.receive({ type: 'Results', is_final: false, channel: { alternatives: [{ words: [] }] } });
+    expect(status('a')).toBe('Listening · Deepgram');
+  });
+
+  it('says Deepgram rejected the key when its handshake fails and the check answers 401', async () => {
+    seed({ engine: 'deepgram', deepgramKey: 'dg-wrong-key' });
+    fetchMock.mockResolvedValue(new Response('', { status: 401 }));
+    vi.stubGlobal('WebSocket', FakeWs);
+    mountDefault();
+    listenButton().click();
+    await flush();
+
+    FakeWs.all.at(-1)!.close();
+    await vi.waitFor(() => expect(status('a')).toBe('Deepgram rejected the API key. Check Settings.'));
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe('https://api.deepgram.com/v1/listen?model=nova-3');
+  });
+
   it('clears the remembered nunchi-ears voices when the engine changes', async () => {
     seed();
     fetchMock.mockImplementation(() => Promise.resolve(ok('Eat up.')));

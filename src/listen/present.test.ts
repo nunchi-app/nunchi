@@ -15,13 +15,35 @@ describe('ownerStatus', () => {
     ['paused', 'hidden', 'Paused · tap the mic to resume'],
     ['failed', 'mic', "Microphone blocked. Allow it in the browser's site settings."],
     ['failed', 'auth', 'nunchi-ears rejected the token. Check Settings.'],
-    ['failed', 'quota', 'Soniox stopped: check your Soniox balance and limits.'],
     ['failed', 'connect', "Can't reach nunchi-ears. Is it running on your Mac?"],
     ['failed', 'weird', "Can't reach nunchi-ears. Is it running on your Mac?"],
     ['off', 'replaced', 'Listening moved to another device.'],
     ['off', undefined, null],
   ])('%s (%s)', (state, detail, expected) => {
     expect(ownerStatus(state, detail, en, 'wss://abc.trycloudflare.com')).toBe(expected);
+  });
+});
+
+describe('ownerStatus for a cloud engine', () => {
+  const tr = language('tr').ui;
+
+  it.each([
+    ['Soniox', 'auth', 'Soniox rejected the API key. Check Settings.'],
+    ['Deepgram', 'auth', 'Deepgram rejected the API key. Check Settings.'],
+    ['Deepgram', 'connect', "Can't reach Deepgram. Check the internet connection."],
+    ['Deepgram', 'weird', "Can't reach Deepgram. Check the internet connection."],
+    ['Soniox', 'quota', 'Soniox stopped: check your Soniox balance and limits.'],
+    ['Deepgram', 'quota', 'Deepgram stopped: check your Deepgram balance and limits.'],
+    ['Deepgram', 'mic', "Microphone blocked. Allow it in the browser's site settings."],
+  ])('%s, failed (%s)', (source, detail, expected) => {
+    expect(ownerStatus('failed', detail, en, source)).toBe(expected);
+  });
+
+  it('names the engine in the status line and in Turkish and Korean messages', () => {
+    expect(ownerStatus('listening', undefined, en, 'Deepgram')).toBe('Listening · Deepgram');
+    expect(ownerStatus('failed', 'auth', tr, 'Deepgram')).toBe('Deepgram API anahtarını reddetti. Ayarları kontrol edin.');
+    expect(ownerStatus('failed', 'quota', ko, 'Deepgram')).toBe('Deepgram: 사용이 중지되었어요. Deepgram 잔액과 한도를 확인해 주세요.');
+    expect(ownerStatus('failed', 'connect', ko, 'Soniox')).toBe('Soniox에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
   });
 });
 

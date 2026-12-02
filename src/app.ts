@@ -20,6 +20,7 @@ import type { ErrorKind, Message, Settings, SideId } from './core/types';
 import { openMicrophone } from './listen/capture';
 import { ListenController, type ListenDeps } from './listen/controller';
 import { EarsEngine } from './listen/ears';
+import { DeepgramEngine } from './listen/deepgram';
 import { SonioxEngine } from './listen/soniox';
 import { parsePairingLink } from './listen/pairing';
 import { LiveTranslator, type LiveRequest, type LiveResult } from './listen/live-translator';
@@ -476,17 +477,19 @@ class NunchiApp {
   }
 }
 
-const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'sonioxKey', 'speaks', 'tableSize'] as const;
+const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'sonioxKey', 'deepgramKey', 'speaks', 'tableSize'] as const;
 const listeningChanged = (a: Settings, b: Settings) =>
   LISTENING_FIELDS.some((field) => JSON.stringify(a[field]) !== JSON.stringify(b[field]));
 
-/** The owner's status line names Soniox; nunchi-ears shows its address instead. */
-const listenSource = (settings: Settings): string => (settings.engine === 'soniox' ? 'Soniox' : settings.earsUrl);
+const CLOUD_NAMES: Partial<Record<Settings['engine'], string>> = { soniox: 'Soniox', deepgram: 'Deepgram' };
+
+/** The owner's status line names a cloud engine; nunchi-ears shows its address instead. */
+const listenSource = (settings: Settings): string => CLOUD_NAMES[settings.engine] ?? settings.earsUrl;
 
 function createEngine(settings: Settings): ListenEngine {
-  return settings.engine === 'soniox'
-    ? new SonioxEngine(settings.sonioxKey, settings.scene)
-    : new EarsEngine(settings.earsUrl, settings.earsToken);
+  if (settings.engine === 'soniox') return new SonioxEngine(settings.sonioxKey, settings.scene);
+  if (settings.engine === 'deepgram') return new DeepgramEngine(settings.deepgramKey);
+  return new EarsEngine(settings.earsUrl, settings.earsToken);
 }
 
 /** Settings as stored: normalized addresses, and spoken languages that never include the guest language. */

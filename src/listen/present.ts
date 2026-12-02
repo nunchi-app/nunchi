@@ -19,13 +19,15 @@ export interface LiveEntry {
 }
 
 const STOPS: readonly string[] = ['mic', 'auth', 'quota', 'connect', 'replaced'];
+/** A cloud engine's own messages for the stops nunchi-ears words differently. */
+const CLOUD_STOPS: Partial<Record<ListenStop, ListenStop>> = { auth: 'cloudAuth', connect: 'cloudConnect' };
 
-/** Status line on the owner's half; null hides it. */
-export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, url: string): string | null {
-  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(url)}${recordingMark(detail, ui)}`;
+/** Status line on the owner's half; null hides it. `source` is the nunchi-ears wss:// address or a cloud engine's name. */
+export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, source: string): string | null {
+  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(source)}${recordingMark(detail, ui)}`;
   if (state === 'reconnecting') return ui.reconnecting;
   if (state === 'paused') return ui.paused;
-  if (state === 'failed') return stopReason(detail, ui);
+  if (state === 'failed') return stopReason(detail, ui, source);
   return detail === 'replaced' ? ui.listenStopped.replaced : null;
 }
 
@@ -37,8 +39,11 @@ export function guestStatus(state: ListenState, ui: UiStrings, detail?: string):
 
 const recordingMark = (detail: string | undefined, ui: UiStrings): string => (detail === 'recording' ? ` · ● ${ui.recording}` : '');
 
-const stopReason = (detail: string | undefined, ui: UiStrings): string =>
-  ui.listenStopped[STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect'];
+function stopReason(detail: string | undefined, ui: UiStrings, source: string): string {
+  const stop = STOPS.includes(detail ?? '') ? (detail as ListenStop) : 'connect';
+  if (source.startsWith('wss://')) return ui.listenStopped[stop];
+  return ui.listenStopped[CLOUD_STOPS[stop] ?? stop].replaceAll('{engine}', source);
+}
 
 export const speakerLabel = (
   key: string,

@@ -32,7 +32,7 @@ export interface Message {
 export const TEXT_SCALES = [1, 1.25, 1.5] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 
-export type ListenEngineKind = 'off' | 'ears' | 'soniox';
+export type ListenEngineKind = 'off' | 'ears' | 'soniox' | 'deepgram';
 
 export interface Settings {
   readonly engine: ListenEngineKind;
@@ -40,6 +40,8 @@ export interface Settings {
   readonly earsToken: string;
   /** Soniox API key (BYOK); sent only to api.soniox.com to mint a single-use stream key. */
   readonly sonioxKey: string;
+  /** Deepgram API key (BYOK); sent only to api.deepgram.com, as the stream's token. */
+  readonly deepgramKey: string;
   /** Languages the owner speaks aloud; the first is their main one. */
   readonly speaks: readonly string[];
   /** Upper bound for speaker labels the engine may create. */

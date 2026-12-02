@@ -85,6 +85,7 @@ describe('loadSettings / saveSettings', () => {
       earsUrl: 'wss://abc.trycloudflare.com',
       earsToken: 'Tok_en-123',
       sonioxKey: '',
+      deepgramKey: '',
       speaks: ['tr', 'ko'],
       tableSize: 7,
     };
@@ -140,6 +141,18 @@ describe('loadSettings / saveSettings', () => {
     const settings: Settings = { ...DEFAULT_SETTINGS, engine: 'soniox', sonioxKey: 'snx-abc123' };
     saveSettings(settings, storage);
     expect(loadSettings(storage)).toEqual(settings);
+  });
+
+  it('round-trips a Deepgram engine and key, and keeps a Deepgram key only within 200 characters', () => {
+    const storage = memoryStorage();
+    const settings: Settings = { ...DEFAULT_SETTINGS, engine: 'deepgram', deepgramKey: '0123abcd' };
+    saveSettings(settings, storage);
+    expect(loadSettings(storage)).toEqual(settings);
+    const stored = (deepgramKey: unknown) =>
+      loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ ...DEFAULT_SETTINGS, engine: 'deepgram', deepgramKey }) })).deepgramKey;
+    expect(stored('x'.repeat(200))).toHaveLength(200);
+    expect(stored('x'.repeat(201))).toBe('');
+    expect(stored(42)).toBe('');
   });
 
   it('keeps a Soniox key only within 200 characters', () => {
@@ -275,6 +288,21 @@ describe('validateSettings', () => {
     expect(validateSettings(prev, { ...soniox, sonioxKey: 'snx abc' })?.field).toBe('sonioxKey');
     expect(validateSettings(prev, { ...soniox, sonioxKey: 'x'.repeat(201) })?.field).toBe('sonioxKey');
     expect(validateSettings(prev, { ...soniox, sonioxKey: 'x'.repeat(200) })).toBeNull();
+  });
+
+  it('requires a Deepgram key of token characters only, at most 200, when listening uses Deepgram', () => {
+    const deepgram = { ...prev, engine: 'deepgram' as const, deepgramKey: '0123456789abcdef0123456789abcdef01234567' };
+    expect(validateSettings(prev, deepgram)).toBeNull();
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: '' })).toEqual({
+      field: 'deepgramKey',
+      message: 'Paste your Deepgram API key.',
+    });
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: '"0123abcd"' })?.field).toBe('deepgramKey');
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: '0123 abcd' })?.field).toBe('deepgramKey');
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: 'a,b' })?.field).toBe('deepgramKey');
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: 'x'.repeat(201) })?.field).toBe('deepgramKey');
+    expect(validateSettings(prev, { ...deepgram, deepgramKey: 'x'.repeat(200) })).toBeNull();
+    expect(validateSettings(prev, { ...deepgram, sonioxKey: '' })).toBeNull();
   });
 
   it('does not ask for a key when none was saved before', () => {

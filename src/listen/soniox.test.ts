@@ -394,6 +394,15 @@ describe('tokens', () => {
   });
 });
 
+describe('spacing', () => {
+  it('trims the leading space a token after an endpoint carries', async () => {
+    const { socket } = await setup();
+    socket.open();
+    say(socket, [tok(' How', { is_final: true, language: 'en' }), tok(' are', { is_final: true, language: 'en' }), tok('<end>', { is_final: true })]);
+    expect(finals().at(-1)).toMatchObject({ text: 'How are', final: true });
+  });
+});
+
 describe('stop', () => {
   it('flushes the open utterance synchronously, then ignores later messages and sends an empty frame', async () => {
     const { engine, socket } = await setup();

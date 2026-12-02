@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   earsUrl: '',
   earsToken: '',
   sonioxKey: '',
+  deepgramKey: '',
   speaks: ['en'],
   tableSize: 5,
   apiKey: '',
@@ -46,7 +47,7 @@ export const validateBaseUrl = (raw: string): string | null => normalizeUrl(raw,
 export const validateWsUrl = (raw: string): string | null => normalizeUrl(raw, 'wss:');
 
 export interface SettingsError {
-  field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken' | 'sonioxKey';
+  field: 'baseUrl' | 'langB' | 'apiKey' | 'earsUrl' | 'earsToken' | 'sonioxKey' | 'deepgramKey';
   message: string;
 }
 
@@ -64,7 +65,7 @@ export function validateSettings(prev: Settings, next: Settings, keyReentered = 
   if (!SENDABLE_KEY.test(next.apiKey)) {
     return { field: 'apiKey', message: 'Paste the key again: it contains spaces, non-Latin letters or invisible characters.' };
   }
-  return earsError(next) ?? sonioxError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
+  return earsError(next) ?? cloudKeyError(next) ?? (movedHost(prev, baseUrl) ? hostMoveError(prev.apiKey, next.apiKey, keyReentered) : null);
 }
 
 export const isEarsToken = (token: string): boolean => EARS_TOKEN.test(token);
@@ -76,11 +77,17 @@ function earsError(next: Settings): SettingsError | null {
   return null;
 }
 
-function sonioxError(next: Settings): SettingsError | null {
-  if (next.engine !== 'soniox') return null;
-  if (!next.sonioxKey || next.sonioxKey.length > KEY_MAX || !SENDABLE_KEY.test(next.sonioxKey)) {
-    return { field: 'sonioxKey', message: 'Paste your Soniox API key.' };
-  }
+/** Each cloud engine's key field; a Deepgram key travels as a WebSocket subprotocol, so it allows token characters only. */
+const CLOUD_KEYS = [
+  { engine: 'soniox', field: 'sonioxKey', pattern: SENDABLE_KEY, message: 'Paste your Soniox API key.' },
+  { engine: 'deepgram', field: 'deepgramKey', pattern: /^[A-Za-z0-9._-]+$/, message: 'Paste your Deepgram API key.' },
+] as const;
+
+function cloudKeyError(next: Settings): SettingsError | null {
+  const cloud = CLOUD_KEYS.find((c) => c.engine === next.engine);
+  if (!cloud) return null;
+  const key = next[cloud.field];
+  if (!key || key.length > KEY_MAX || !cloud.pattern.test(key)) return { field: cloud.field, message: cloud.message };
   return null;
 }
 
@@ -179,17 +186,18 @@ function sanitizeListening(raw: Raw, langA: string, langB: string) {
     engine: sanitizeEngine(raw.engine),
     earsUrl: validateWsUrl(str(raw.earsUrl, '')) ?? d.earsUrl,
     earsToken: EARS_TOKEN.test(str(raw.earsToken, '')) ? str(raw.earsToken, '') : d.earsToken,
-    sonioxKey: sanitizeSonioxKey(str(raw.sonioxKey, '')),
+    sonioxKey: sanitizeKey(str(raw.sonioxKey, '')),
+    deepgramKey: sanitizeKey(str(raw.deepgramKey, '')),
     speaks: sanitizeSpeaks(raw.speaks, langA, langB),
     tableSize: sanitizeTableSize(raw.tableSize),
   };
 }
 
 const sanitizeEngine = (value: unknown): Settings['engine'] =>
-  value === 'ears' || value === 'soniox' ? value : DEFAULT_SETTINGS.engine;
+  value === 'ears' || value === 'soniox' || value === 'deepgram' ? value : DEFAULT_SETTINGS.engine;
 
 /** The key is a string of at most 200 characters; a longer leftover is dropped rather than stored forever. */
-const sanitizeSonioxKey = (value: string): string => (value.length <= KEY_MAX ? value : DEFAULT_SETTINGS.sonioxKey);
+const sanitizeKey = (value: string): string => (value.length <= KEY_MAX ? value : '');
 
 function sanitizeSpeaks(value: unknown, langA: string, langB: string): string[] {
   const speaks = Array.isArray(value) ? value.filter((l): l is string => isLang(l) && l !== langB) : [];

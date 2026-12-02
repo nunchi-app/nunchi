@@ -14,6 +14,7 @@ const settings: Settings = {
   earsUrl: '',
   earsToken: '',
   sonioxKey: '',
+    deepgramKey: '',
   speaks: ['en'],
   tableSize: 5,
   apiKey: 'k',
