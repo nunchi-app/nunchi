@@ -109,6 +109,7 @@ Because the default engine is our own, its live experience comes first:
 | 4 | **Voice memory** (owner's idea, 2026-11-30): people named once are recognised in later sessions | ears + PWA | done (`7634f91`, `19c8418`, `c52bd8d`, `d2ebc65`) |
 | 5 | Soniox engine option (BYOK, temporary keys, speaker and language per token; DeepSeek still translates) | PWA | built (`d28a113`), not yet tried on the live service |
 | 5a | The phone sends 16 kHz instead of 48 kHz (low-pass and decimate in the capture worklet): ~115 MB per hour of listening on mobile data instead of ~350 MB, for both engines | PWA | done (`42ceca8`) |
+| 5b | Deepgram engine option (Nova-3 `multi`: ko, en, tr in one stream, speakers per word; BYOK key as the socket's `token` subprotocol; $200 free credit, then ~$0.47/h). Soniox and Deepgram share one cloud module; this also fixed two Soniox bugs (a key error said "nunchi-ears"; a dropped connection lost the sentence being spoken) and its browser `fetch` call. Design: `deepgram_engine_design.md` | PWA | built, not yet tried on the live service |
 | 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
 
 ### Voice memory: rules it must keep
