@@ -2,6 +2,7 @@ import { language, type VoiceError } from './core/languages';
 import { buildLiveMessages, buildMessages, cleanTranslation, displayText } from './core/prompt';
 import { createSerialQueue, type SerialQueue } from './core/queue';
 import { renameSpeaker, type SpeakerNames } from './core/speakers';
+import { termPieces } from './core/terms';
 import {
   DEFAULT_SETTINGS,
   loadConversation,
@@ -113,7 +114,11 @@ class NunchiApp {
       {
         openInput: hooks.openInput ?? (() => openMicrophone()),
         createEngine: hooks.createEngine ?? (() => createEngine(this.settings)),
-        options: () => ({ languages: allowedLanguages(this.settings), maxSpeakers: this.settings.tableSize }),
+        options: () => ({
+          languages: allowedLanguages(this.settings),
+          maxSpeakers: this.settings.tableSize,
+          terms: termPieces(this.settings.terms),
+        }),
       },
       (state, detail) => this.onListenState(state, detail),
       (event) => this.onListenEvent(event),
@@ -477,7 +482,16 @@ class NunchiApp {
   }
 }
 
-const LISTENING_FIELDS = ['engine', 'earsUrl', 'earsToken', 'sonioxKey', 'deepgramKey', 'speaks', 'tableSize'] as const;
+const LISTENING_FIELDS = [
+  'engine',
+  'earsUrl',
+  'earsToken',
+  'sonioxKey',
+  'deepgramKey',
+  'speaks',
+  'tableSize',
+  'terms',
+] as const;
 const listeningChanged = (a: Settings, b: Settings) =>
   LISTENING_FIELDS.some((field) => JSON.stringify(a[field]) !== JSON.stringify(b[field]));
 

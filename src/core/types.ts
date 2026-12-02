@@ -52,6 +52,8 @@ export interface Settings {
   readonly langA: string;
   readonly langB: string;
   readonly scene: string;
+  /** Names and words the owner wants heard and translated as written, one entry per line. */
+  readonly terms: string;
   readonly flipTop: boolean;
   readonly textScale: TextScale;
 }

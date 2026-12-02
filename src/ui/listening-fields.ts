@@ -11,9 +11,9 @@ const TABLE_MAX = 12;
 const EARS_HELP =
   'Audio goes only to your own nunchi-ears server. Transcripts stay on this device like typed messages; audio is never stored.';
 const SONIOX_HELP =
-  'Audio and the scene text go to Soniox servers (US, EU or Japan) while listening. You pay Soniox for usage, about 0.12 dollars per hour.';
+  'Audio, the scene text and the word list go to Soniox servers (US, EU or Japan) while listening. You pay Soniox for usage, about 0.12 dollars per hour.';
 const DEEPGRAM_HELP =
-  'Audio goes to Deepgram servers (US) while listening; the scene text stays on this phone. New Deepgram accounts get 200 dollars of free credit, then about 0.47 dollars per hour.';
+  'Audio and the word list go to Deepgram servers (US) while listening; the scene text stays on this phone. New Deepgram accounts get 200 dollars of free credit, then about 0.47 dollars per hour.';
 const HELP: Partial<Record<Settings['engine'], string>> = { soniox: SONIOX_HELP, deepgram: DEEPGRAM_HELP };
 const ENGINES: readonly Settings['engine'][] = ['off', 'ears', 'soniox', 'deepgram'];
 const isCloud = (engine: string): boolean => engine === 'soniox' || engine === 'deepgram';

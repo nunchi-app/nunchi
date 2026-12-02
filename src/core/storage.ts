@@ -9,6 +9,7 @@ const TABLE_MIN = 2;
 const TABLE_MAX = 12;
 const EARS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const SCENE_MAX = 1_000;
+const TERMS_MAX = 1_000;
 const KEY_MAX = 200;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   langA: 'en',
   langB: 'ko',
   scene: '',
+  terms: '',
   flipTop: true,
   textScale: 1,
 };
@@ -167,6 +169,7 @@ function sanitizeSettings(value: unknown): Settings {
     langA,
     langB,
     scene: str(raw.scene, d.scene).slice(0, SCENE_MAX),
+    terms: str(raw.terms, d.terms).slice(0, TERMS_MAX),
     flipTop: typeof raw.flipTop === 'boolean' ? raw.flipTop : d.flipTop,
     textScale: TEXT_SCALES.includes(raw.textScale as TextScale) ? (raw.textScale as TextScale) : d.textScale,
   };

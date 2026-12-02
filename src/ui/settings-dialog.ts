@@ -29,6 +29,9 @@ export interface SettingsDialog {
 const KEY_URL = 'https://platform.deepseek.com/api_keys';
 const SCENE_PLACEHOLDER =
   "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Necmi = 네즈미";
+const TERMS_PLACEHOLDER = 'Yebin = 예빈\n냄새 = smell';
+const TERMS_HELP =
+  'Names and words people say, one per line. Use = for the same name in another script or a fixed translation (Yebin = 예빈). Sent to the speech engine and the translator.';
 
 export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
   const remembered = createRememberedVoices(handlers);
@@ -116,6 +119,7 @@ function createFields(remembered: HTMLElement) {
   const langA = languageSelect('langA');
   const langB = languageSelect('langB');
   const scene = h('textarea', { name: 'scene', rows: '3', maxlength: '1000', placeholder: SCENE_PLACEHOLDER });
+  const terms = h('textarea', { name: 'terms', rows: '3', maxlength: '1000', placeholder: TERMS_PLACEHOLDER });
   const flipTop = h('input', { name: 'flipTop', type: 'checkbox' });
   const textScale = h(
     'select',
@@ -147,6 +151,7 @@ function createFields(remembered: HTMLElement) {
       h('div', { class: 'settings__row' }, field('Your language', langA), field('Their language', langB)),
       h('p', { class: 'settings__help' }, 'You read your language and can type in any language.'),
       field('Scene', scene, 'Who is talking to whom. Add name spellings so they stay consistent.'),
+      field('Words and names', terms, TERMS_HELP),
       h('label', { class: 'settings__check' }, flipTop, 'Rotate the top half (sitting across the table)'),
       field('Text size', textScale),
       listening.root,
@@ -157,6 +162,7 @@ function createFields(remembered: HTMLElement) {
       langA.value = s.langA;
       langB.value = s.langB;
       scene.value = s.scene;
+      terms.value = s.terms;
       flipTop.checked = s.flipTop;
       textScale.value = String(s.textScale);
       baseUrl.value = s.baseUrl;
@@ -174,6 +180,7 @@ function createFields(remembered: HTMLElement) {
         langA: langA.value,
         langB: langB.value,
         scene: scene.value.trim(),
+        terms: terms.value.trim(),
         flipTop: flipTop.checked,
         textScale: Number(textScale.value) as TextScale,
       };

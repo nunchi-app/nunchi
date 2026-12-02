@@ -47,10 +47,10 @@ function fakeInput() {
 }
 
 let events: EngineEvent[];
-const start = () => {
+const start = (terms: readonly string[] = []) => {
   const { input, push } = fakeInput();
   const engine = new EarsEngine('wss://ears.example', 'tok', FakeSocket as never);
-  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5 }, (e) => events.push(e));
+  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5, terms }, (e) => events.push(e));
   return { engine, socket: FakeSocket.last, push };
 };
 
@@ -63,6 +63,27 @@ describe('EarsEngine', () => {
     socket.open();
     expect(socket.url).toBe('wss://ears.example');
     expect(socket.json()[0]).toEqual({ type: 'hello', token: 'tok', sampleRate: 48000, languages: ['ko', 'en'], maxSpeakers: 5 });
+  });
+
+  it('adds the word list pieces to hello only when the list is not empty', () => {
+    const first = start(['Yebin', '예빈']);
+    first.socket.open();
+    expect(first.socket.json()[0]).toEqual({
+      type: 'hello',
+      token: 'tok',
+      sampleRate: 48000,
+      languages: ['ko', 'en'],
+      maxSpeakers: 5,
+      terms: ['Yebin', '예빈'],
+    });
+
+    const second = start([]);
+    second.socket.open();
+    expect(second.socket.json()[0]).not.toHaveProperty('terms');
+
+    const third = start(['Yebin']);
+    third.socket.open();
+    expect(third.socket.json()[0].terms).toEqual(['Yebin']);
   });
 
   it('sends audio only after the server is ready, and reports listening', () => {

@@ -79,13 +79,13 @@ function fakeInput() {
 let events: EngineEvent[];
 let fetchMock: ReturnType<typeof vi.fn>;
 
-function begin(context = '') {
+function begin(context = '', terms: readonly string[] = []) {
   const { input, push } = fakeInput();
   const engine = new SonioxEngine(LONG_KEY, context, {
     fetch: fetchMock as unknown as typeof fetch,
     Socket: FakeSocket as unknown as SocketCtor,
   });
-  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5 }, (event) => events.push(event));
+  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5, terms }, (event) => events.push(event));
   return { engine, push };
 }
 
@@ -95,8 +95,8 @@ const micro = async () => {
   for (let i = 0; i < 8; i += 1) await Promise.resolve();
 };
 
-async function setup(context = '') {
-  const started = begin(context);
+async function setup(context = '', terms: readonly string[] = []) {
+  const started = begin(context, terms);
   await flush();
   const socket = FakeSocket.last!;
   return { ...started, socket };
@@ -231,6 +231,18 @@ describe('stream', () => {
     const { socket } = await setup('   ');
     socket.open();
     expect(socket.json()[0]).not.toHaveProperty('context');
+  });
+
+  it('sends the word list pieces as context terms beside the scene', async () => {
+    const { socket } = await setup('Dinner with my partner parents', ['Yebin', '예빈']);
+    socket.open();
+    expect(socket.json()[0].context).toEqual({ text: 'Dinner with my partner parents', terms: ['Yebin', '예빈'] });
+  });
+
+  it('sends context terms even when the scene is blank', async () => {
+    const { socket } = await setup('  ', ['김치']);
+    socket.open();
+    expect(socket.json()[0].context).toEqual({ terms: ['김치'] });
   });
 
   it('sends audio frames only once the socket is open', async () => {

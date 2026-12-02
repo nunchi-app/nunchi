@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp } from './app';
 import { DEFAULT_SETTINGS } from './core/storage';
 import type { Settings } from './core/types';
-import type { AudioInput, EngineEvent, ListenEngine, Segment, VoiceControl } from './listen/types';
+import type { AudioInput, EngineEvent, ListenEngine, ListenOptions, Segment, VoiceControl } from './listen/types';
 
 const encoder = new TextEncoder();
 const ok = (text: string) =>
@@ -851,5 +851,54 @@ describe('Soniox', () => {
     openSettings();
     expect(document.querySelector<HTMLElement>('.settings__remembered')!.hidden).toBe(true);
     expect(chipLabels('a')).toEqual(['Speaker 3']);
+  });
+});
+
+describe('word list', () => {
+  const settingsDialog = () => document.querySelector<HTMLDialogElement>('.settings-dialog')!;
+  const termsField = () => settingsDialog().querySelector<HTMLTextAreaElement>('[name="terms"]')!;
+  const openSettings = () => root.querySelector<HTMLButtonElement>('.seam__settings')!.click();
+  const submit = () => settingsDialog().querySelector('form')!.requestSubmit();
+  const input = (): AudioInput => ({
+    sampleRate: 48000,
+    onFrame: () => undefined,
+    onInterrupt: (cb) => (interrupt = cb),
+    stop: vi.fn(),
+  });
+
+  it('fills the word list field and saves it trimmed', () => {
+    seed({ terms: 'Yebin = 예빈' });
+    mount();
+    openSettings();
+    expect(termsField().value).toBe('Yebin = 예빈');
+
+    termsField().value = '  Yebin = 예빈\n냄새 = smell  ';
+    submit();
+
+    expect(JSON.parse(localStorage.getItem('nunchi.settings.v1')!).terms).toBe('Yebin = 예빈\n냄새 = smell');
+  });
+
+  it('sends the word list pieces to the engine and restarts listening when they change', async () => {
+    seed({ terms: 'Yebin = 예빈' });
+    let options: ListenOptions | undefined;
+    const stop = vi.fn();
+    mountApp(root, localStorage, {
+      openInput: () => Promise.resolve(input()),
+      createEngine: () => ({
+        start: (_i, o, e) => {
+          options = o;
+          emit = e;
+        },
+        stop,
+      }),
+    });
+    listenButton().click();
+    await flush();
+    expect(options?.terms).toEqual(['Yebin', '예빈']);
+
+    openSettings();
+    termsField().value = 'Yebin = 예빈\n냄새 = smell';
+    submit();
+    expect(stop).toHaveBeenCalled();
   });
 });

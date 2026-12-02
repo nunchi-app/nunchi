@@ -79,6 +79,7 @@ describe('loadSettings / saveSettings', () => {
       langA: 'tr',
       langB: 'en',
       scene: 'dinner',
+      terms: 'Yebin = 예빈\n냄새 = smell',
       flipTop: false,
       textScale: 1.25,
       engine: 'ears',
@@ -152,6 +153,14 @@ describe('loadSettings / saveSettings', () => {
       loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ ...DEFAULT_SETTINGS, engine: 'deepgram', deepgramKey }) })).deepgramKey;
     expect(stored('x'.repeat(200))).toHaveLength(200);
     expect(stored('x'.repeat(201))).toBe('');
+    expect(stored(42)).toBe('');
+  });
+
+  it('keeps the word list as typed, up to 1000 characters', () => {
+    const stored = (terms: unknown) =>
+      loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ ...DEFAULT_SETTINGS, terms }) })).terms;
+    expect(stored('Yebin = 예빈\n냄새 = smell')).toBe('Yebin = 예빈\n냄새 = smell');
+    expect(stored('x'.repeat(1_001))).toHaveLength(1_000);
     expect(stored(42)).toBe('');
   });
 

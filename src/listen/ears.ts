@@ -82,8 +82,15 @@ export class EarsEngine implements ListenEngine {
   }
 
   private hello(input: AudioInput, options: ListenOptions) {
-    const { languages, maxSpeakers } = options;
-    return { type: 'hello', token: this.token, sampleRate: input.sampleRate, languages, maxSpeakers };
+    const { languages, maxSpeakers, terms } = options;
+    return {
+      type: 'hello',
+      token: this.token,
+      sampleRate: input.sampleRate,
+      languages,
+      maxSpeakers,
+      ...(terms.length > 0 && { terms }),
+    };
   }
 
   private halt(): void {

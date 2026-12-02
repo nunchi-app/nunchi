@@ -21,7 +21,7 @@ function engineFactory(): ListenEngine {
 
 const controller = () =>
   new ListenController(
-    { openInput, createEngine: engineFactory, options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5 }) },
+    { openInput, createEngine: engineFactory, options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5, terms: [] }) },
     (state, detail) => states.push([state, detail]),
     (e) => forwarded.push(e),
   );
@@ -170,7 +170,7 @@ describe('ListenController', () => {
       {
         openInput,
         createEngine: () => ({ start: vi.fn(), stop: vi.fn(), control }),
-        options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5 }),
+        options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5, terms: [] }),
       },
       () => undefined,
       () => undefined,

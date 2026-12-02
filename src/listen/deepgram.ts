@@ -20,7 +20,10 @@ export class DeepgramEngine extends CloudEngine {
 
   /** The key travels as the `token` subprotocol: a browser cannot set headers on a WebSocket. */
   protected dial(input: AudioInput, options: ListenOptions): Promise<Dial> {
-    return Promise.resolve({ url: listenUrl(input.sampleRate, options.languages), protocols: ['token', this.apiKey] });
+    return Promise.resolve({
+      url: listenUrl(input.sampleRate, options.languages, options.terms),
+      protocols: ['token', this.apiKey],
+    });
   }
 
   protected read(message: Raw): Read {
@@ -125,9 +128,10 @@ function checkKind(status: number): EngineErrorKind {
 }
 
 /** Nova-3 multilingual: Korean, English and Turkish in one stream, with speakers and 1 s utterance ends. */
-export function listenUrl(sampleRate: number, languages: readonly string[]): string {
+export function listenUrl(sampleRate: number, languages: readonly string[], terms: readonly string[]): string {
   const params = new URLSearchParams({ model: 'nova-3', language: 'multi' });
   for (const code of languages) params.append('language_hint', code);
+  for (const term of keyterms(terms)) params.append('keyterm', term);
   const rest: Record<string, string> = {
     encoding: 'linear16',
     sample_rate: String(sampleRate),
@@ -140,4 +144,19 @@ export function listenUrl(sampleRate: number, languages: readonly string[]): str
   };
   for (const [name, value] of Object.entries(rest)) params.append(name, value);
   return `${WS_URL}?${params.toString()}`;
+}
+
+const KEYTERM_MAX = 20;
+const KEYTERM_CHARS = 300;
+
+// shortcut: limits not checked against a live key; raise them once a real stream with Hangul keyterms is seen to work
+function keyterms(terms: readonly string[]): string[] {
+  const kept: string[] = [];
+  let length = 0;
+  for (const term of terms.slice(0, KEYTERM_MAX)) {
+    if (length + term.length > KEYTERM_CHARS) break;
+    kept.push(term);
+    length += term.length;
+  }
+  return kept;
 }

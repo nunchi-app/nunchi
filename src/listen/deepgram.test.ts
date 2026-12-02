@@ -63,7 +63,7 @@ let events: EngineEvent[];
 let fetchMock: ReturnType<typeof vi.fn>;
 let pushFrame: (frame: Int16Array) => void;
 
-function begin() {
+function begin(terms: readonly string[] = []) {
   const input: AudioInput = {
     sampleRate: 16000,
     onFrame: (cb) => (pushFrame = cb),
@@ -74,7 +74,7 @@ function begin() {
     fetch: fetchMock as unknown as typeof fetch,
     Socket: FakeSocket as unknown as SocketCtor,
   });
-  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5 }, (event) => events.push(event));
+  engine.start(input, { languages: ['ko', 'en'], maxSpeakers: 5, terms }, (event) => events.push(event));
   return engine;
 }
 
@@ -121,6 +121,31 @@ describe('connection', () => {
     expect(socket.protocols).toEqual(['token', KEY]);
     expect(socket.binaryType).toBe('arraybuffer');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends each word list piece as a keyterm', async () => {
+    begin(['Yebin', '예빈', '냄새', 'smell']);
+    await tick();
+    const url = new URL(FakeSocket.last.url);
+    expect(url.searchParams.getAll('keyterm')).toEqual(['Yebin', '예빈', '냄새', 'smell']);
+  });
+
+  it('sends at most the first 20 pieces and at most 300 characters of keyterms', async () => {
+    begin(Array.from({ length: 25 }, (_, i) => `w${i}`));
+    await tick();
+    expect(new URL(FakeSocket.last.url).searchParams.getAll('keyterm')).toHaveLength(20);
+
+    FakeSocket.all = [];
+    begin(Array.from({ length: 20 }, () => 'x'.repeat(20)));
+    await tick();
+    const long = new URL(FakeSocket.last.url).searchParams.getAll('keyterm');
+    expect(long).toHaveLength(15);
+    expect(long.join('')).toHaveLength(300);
+
+    FakeSocket.all = [];
+    begin(['x'.repeat(301)]);
+    await tick();
+    expect(new URL(FakeSocket.last.url).searchParams.getAll('keyterm')).toEqual([]);
   });
 
   it('sends audio frames only while the socket is open', async () => {
@@ -376,7 +401,7 @@ describe('failures', () => {
     });
     engine.start(
       { sampleRate: 16000, onFrame: () => undefined, onInterrupt: () => undefined, stop: vi.fn() },
-      { languages: ['ko'], maxSpeakers: 2 },
+      { languages: ['ko'], maxSpeakers: 2, terms: [] },
       (event) => events.push(event),
     );
     await tick();

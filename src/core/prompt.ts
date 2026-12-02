@@ -1,5 +1,6 @@
 import { language } from './languages';
 import type { SpeakerNames } from './speakers';
+import { termLines } from './terms';
 import type { ChatMessage, Message, Settings } from './types';
 
 const HISTORY_MAX = 20;
@@ -28,7 +29,14 @@ Language notes:
 - ${a.promptNotes}
 - ${b.promptNotes}
 
-Scene (written by Person A): ${settings.scene.trim() || 'not specified'}`;
+Scene (written by Person A): ${settings.scene.trim() || 'not specified'}${wordList(settings.terms)}`;
+}
+
+/** The owner's word list as a system-prompt paragraph; empty when the list is. */
+function wordList(terms: string): string {
+  const lines = termLines(terms);
+  if (lines.length === 0) return '';
+  return `\nWord list (written by Person A): ${lines.join('; ')}. When a line has a form in the target language, use it; otherwise names follow rule 6 and words are translated normally.`;
 }
 
 /** Context for message `index`: done messages before it, 10–20 of them, trimmed in blocks to a character budget. */

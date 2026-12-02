@@ -45,6 +45,8 @@ export interface AudioInput {
 export interface ListenOptions {
   readonly languages: string[];
   readonly maxSpeakers: number;
+  /** Word list pieces from Settings; the engines that accept context are told about them. */
+  readonly terms: readonly string[];
 }
 
 export interface ListenEngine {

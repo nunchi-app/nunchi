@@ -99,6 +99,10 @@ function readKey(raw: unknown): Dial {
 
 function config(input: AudioInput, options: ListenOptions, context: string) {
   const scene = context.trim();
+  const contextParts = {
+    ...(scene ? { text: scene } : {}),
+    ...(options.terms.length > 0 ? { terms: options.terms } : {}),
+  };
   return {
     model: 'stt-rt-v6',
     audio_format: 'pcm_s16le',
@@ -109,6 +113,6 @@ function config(input: AudioInput, options: ListenOptions, context: string) {
     enable_speaker_diarization: true,
     enable_endpoint_detection: true,
     max_endpoint_delay_ms: MAX_ENDPOINT_DELAY_MS,
-    ...(scene ? { context: { text: scene } } : {}),
+    ...(Object.keys(contextParts).length > 0 ? { context: contextParts } : {}),
   };
 }

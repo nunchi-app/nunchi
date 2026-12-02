@@ -23,6 +23,7 @@ const settings: Settings = {
   langA: 'en',
   langB: 'ko',
   scene: "Dinner with my partner's parents.",
+  terms: '',
   flipTop: true,
   textScale: 1,
 };
@@ -54,6 +55,23 @@ describe('systemPrompt', () => {
     const prompt = systemPrompt({ ...settings, speaks: ['en', 'tr'] });
     expect(prompt).toContain('Person A reads English and speaks English or Turkish.');
     expect(prompt).toContain('[B:Name→English]');
+  });
+
+  it('adds the word list after the scene, one cleaned line per entry', () => {
+    const prompt = systemPrompt({ ...settings, terms: 'Yebin = 예빈\n\nYebin = 예빈\n냄새 = smell' });
+    expect(prompt).toContain(
+      "Scene (written by Person A): Dinner with my partner's parents.\n" +
+        'Word list (written by Person A): Yebin=예빈; 냄새=smell. When a line has a form in the target language, ' +
+        'use it; otherwise names follow rule 6 and words are translated normally.',
+    );
+  });
+
+  it('leaves the word list out when the field is blank', () => {
+    expect(systemPrompt({ ...settings, terms: ' \n ' })).not.toContain('Word list');
+  });
+
+  it('keeps a single-piece line in the word list', () => {
+    expect(systemPrompt({ ...settings, terms: 'Seongsu' })).toContain('Word list (written by Person A): Seongsu.');
   });
 
   it('forbids answering questions', () => {
