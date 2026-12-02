@@ -23,6 +23,8 @@ export default defineConfig({
   // Mutation testing runs in a symlink overlay; resolving symlinks would test the original files instead of the mutant.
   resolve: { preserveSymlinks: true },
   test: {
+    // Node 25 ships its own localStorage, which hides jsdom's and breaks every app test; Node 22 (CI) accepts the flag too.
+    execArgv: ['--no-experimental-webstorage'],
     coverage: {
       include: ['src/**/*.ts', 'public/**/*.js'], // the worklet is plain JS, tested from src
       exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/listen/demo.ts'],
