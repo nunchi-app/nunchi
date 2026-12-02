@@ -33,9 +33,13 @@ answers your questions instead of passing them on.
 - **Private by design.** There is no server, no account and no analytics. Your API key
   stays on your phone.
 
-- **Listen mode (new).** Leave the phone on the table and tap the microphone: everyone's speech
-  is captioned live with the speaker's name, and your own English or Turkish speech appears in
-  Korean on the family's half. See [Listen mode](#listen-mode).
+- **Listen mode.** Leave the phone on the table and tap the microphone: everyone's speech is
+  captioned live on both halves with the speaker's name, and translated while people are still
+  talking. Your own English or Turkish speech appears in Korean on the family's half. It runs on
+  your own Mac or, with your own key, in the cloud. See [Listen mode](#listen-mode).
+- **Words and names.** List the names and words your table uses (`Yebin = 예빈`, `냄새 = smell`).
+  Every speech engine and the translator get the list, which helps them hear names right and
+  write them the same way every time.
 
 UI in English, Turkish and Korean. Two-phone mode and spoken output are on the [roadmap](#roadmap).
 
@@ -46,49 +50,97 @@ UI in English, Turkish and Korean. Two-phone mode and spoken output are on the [
 2. Paste an API key. [DeepSeek](https://platform.deepseek.com/api_keys) is the default.
    Any OpenAI-compatible API works; see Settings → Advanced.
 3. Choose **your language** and **their language**, and write a one-line **scene**.
-   Example: "Dinner with my partner's parents. Names: Necmi = 네즈미".
-4. Put the phone on the table and start typing.
+   Example: "Dinner with my partner's parents."
+4. Under **Words and names**, put one name or word per line, with `=` between the ways it is
+   written or said. Example: `Necmi = 네즈미`.
+5. Put the phone on the table and start typing.
 
 **Tips**
 - Enable a **Korean keyboard** on your phone before dinner. iOS: *Settings → General →
   Keyboard → Keyboards*. Android: *Gboard → Languages*.
-- The keyboard's **dictation mic** works as voice input until voice lands in Nunchi.
+- To talk instead of type, use [Listen mode](#listen-mode), or the keyboard's dictation mic
+  for a single message.
 - Text too small for someone across the table? Settings → Text size.
 
 ## Listen mode
 
-Listen mode turns the phone into a captioner for the whole table, like captioning glasses. It
-needs a speech engine; the default is **[nunchi-ears](https://github.com/nunchi-app/nunchi-ears)**,
-a small open-source server you run on your own Mac (Apple Silicon). It uses Whisper large-v3-turbo
-for speech, finds out who is speaking, and tells Korean from English or Turkish on every sentence.
-There is no paid speech API, and audio never leaves your Mac.
+Listen mode turns the phone into a captioner for the whole table, like captioning glasses. It needs a
+speech engine. Your translation provider (DeepSeek by default) translates with every engine.
+
+| Engine | Where speech is recognised | Cost | Status |
+|---|---|---|---|
+| **nunchi-ears** (default) | your own Mac (Apple Silicon) | free | used in real conversations |
+| **Soniox** (cloud) | Soniox servers (US, EU or Japan) | your own key, about $0.12 per hour | built, not yet tried against the live service |
+| **Deepgram** (cloud) | Deepgram servers (US) | your own key; new accounts get $200 of free credit, then about $0.47 per hour | built, not yet tried against the live service |
+
+The phone sends 16 kHz audio to every engine: about 115 MB per hour of listening on mobile data.
+
+### With nunchi-ears (your Mac)
+
+[nunchi-ears](https://github.com/nunchi-app/nunchi-ears) is a small open-source server you run on your
+own Mac. It uses Whisper large-v3-turbo for speech, finds out who is speaking, and tells Korean from
+English or Turkish on every sentence. There is no paid speech API, and audio never leaves your Mac.
 
 1. On the Mac: install [nunchi-ears](https://github.com/nunchi-app/nunchi-ears) and
    `brew install cloudflared`, then run `nunchi-ears`. It starts a free Cloudflare tunnel and prints
    a QR code.
 2. On the phone: scan the QR code. Settings opens with the address and token filled in. Check the
    address and press **Save**. Nothing changes until you do.
-3. Tap the microphone on the line between the halves. Your half shows "Listening"; the family's half
-   shows 듣고 있어요, so they know.
+3. Set **People at the table**. Nunchi will not invent more speakers than this.
 
-What you see:
-- Korean speech appears on your half as it is spoken, labelled "Speaker 2". About two seconds after
-  the sentence ends, DeepSeek's translation replaces it, with the Korean underneath.
-- Tap a speaker's label to name them ("Baba"). The name is used in translations too.
+Only nunchi-ears can remember voices and record:
+- **Voice memory.** When you name a speaker, you can tick "Remember this voice on this Mac". Ask them
+  first. Only a voice fingerprint (numbers, not audio) is kept, on your Mac, and the person is recognised
+  by name in later sessions. Forget a voice from its label or from Settings.
+- **Recording.** `nunchi-ears --record` keeps the session's audio and captions on the Mac, for
+  measuring the engine later. Both halves then show a recording mark, so everyone can see it. Ask
+  everyone at the table first.
+
+### With Soniox or Deepgram (cloud)
+
+For when the Mac is not with you. Settings → **Engine** → *Soniox (cloud)* or *Deepgram (cloud)*,
+paste your own key from that service, and press **Save**. While you listen, the audio and your word
+list go to that service; Soniox also gets the scene text, Deepgram does not. Your Soniox key goes only
+to Soniox, to get a 60-second single-use key for each start; your Deepgram key goes only to
+`api.deepgram.com`. Speakers are told apart within one listening session, not across sessions.
+
+### What you see
+
+Tap the microphone on the line between the halves. Your half shows "Listening"; the family's half shows
+듣고 있어요, so they know.
+
+- Every line shows its speaker ("Speaker 2") on both halves, with a colour per speaker.
+- While someone is talking, each half shows a live translation in its reader's language, with what was
+  said in small letters underneath. When the sentence ends, the final translation replaces it.
+- Tap a speaker's label on your half to name them ("Baba"). The name is used in translations too.
 - Your own English or Turkish speech goes to the family's half in Korean.
 
-Measured on an M3 MacBook through the Cloudflare tunnel (spoken test clip, two Korean voices and
-one English): end of speech to translation p50 ≈ 2.5 s, p95 ≈ 2.8 s. A busy Mac is slower.
+Measured on an M3 MacBook through the Cloudflare tunnel on 2026-11-29 (spoken test clip, two Korean
+voices and one English): end of speech to translation p50 ≈ 2.5 s, p95 ≈ 2.8 s. Since then Whisper got
+about three times faster on the Mac and translations show while people are still talking; the whole
+path has not been measured again. A busy Mac is slower.
 
-Known limits (being worked on): unusual names are misheard (네즈미 as 레즈미); a sentence with a
-long pause can arrive in two parts; someone who only says short sentences stays unlabelled until a
-longer one; one person can occasionally get two labels (give both the same name). iOS stops the
-microphone when the screen locks: Nunchi keeps the screen on and pauses if it is interrupted.
+Known limits (being worked on):
+- Soniox, Deepgram and Words and names have not been tried in a real conversation yet.
+- Unusual names can be misheard (네즈미 as 레즈미). Add them to Words and names.
+- A sentence with a long pause can arrive in two parts.
+- With nunchi-ears, a new voice gets a label after one line with 2 s of speech (1 s when People at the
+  table is 2). Until then, a person who only says short lines may show no speaker.
+- One person can occasionally get two labels; give both the same name. Nunchi never merges two labels
+  on its own, because putting two people under one label would be worse.
+- iOS stops the microphone when the screen locks: Nunchi keeps the screen on and pauses if it is
+  interrupted.
 
 ## Privacy and security
 
-- Your key and conversation are stored only in this browser (`localStorage`). The key
-  is sent only to the base URL in Settings, and only when translating.
+- Your keys and conversation are stored only in this browser (`localStorage`). The
+  translation key is sent only to the base URL in Settings, and only when translating.
+- Listening: with nunchi-ears, audio goes only to your own Mac (through its Cloudflare tunnel)
+  and is never stored unless you start it with `--record`. With Soniox or Deepgram, audio and
+  the word list go to that service while you listen, and its key goes only to that service.
+  Transcripts stay in this browser like typed messages.
+- Remembered voices are fingerprints (numbers, not audio), kept only on your Mac, and only for
+  people you named and ticked after asking them.
 - If you change the API host, you have to enter a key again. The old key is never sent to a new host.
 - The production build ships a strict Content Security Policy. All text is rendered as
   plain text, never as HTML.
@@ -131,6 +183,10 @@ answering them, context carry-over) are skipped unless a key is set:
 DEEPSEEK_API_KEY=sk-... npm run test:live
 ```
 
+To try the listen screens without a Mac, a microphone or a key, run `npm run dev` and open
+`/?demo`: a scripted dinner with canned translations (development builds only). The run with
+real nunchi-ears and DeepSeek on a Mac is described at the top of `src/listen/ears.live.test.ts`.
+
 ## Add a language
 
 Add an entry to `src/core/languages.ts` with every UI string and a short `promptNotes`
@@ -140,10 +196,12 @@ review the copy.
 ## How it works
 
 ```
-src/core/      prompt, SSE parser, streaming client, serial queue, storage (no DOM)
-src/ui/        panes, bubbles, settings dialog, viewport + wake lock
+src/core/      prompt, SSE parser, streaming client, serial queue, storage, word list (no DOM)
+src/listen/    microphone capture, speech engines (nunchi-ears, Soniox, Deepgram), live translation
+src/ui/        panes, bubbles, settings and speaker dialogs, viewport + wake lock
 src/app.ts     controller: state, actions, persistence
-docs/designs/  concept brief and design (with stress-test resolutions)
+public/        capture worklet (16 kHz), icons, manifest
+docs/designs/  concept briefs and designs (with stress-test resolutions), roadmap in architecture_research.md
 ```
 
 Translations run one at a time, so each message sees the translation of the message
@@ -153,7 +211,14 @@ cache warm.
 
 ## Roadmap
 
-- Listen mode: Soniox as a hosted engine (for people without a Mac), and a phone-only engine
+Done since the first release: Listen mode with nunchi-ears, voice memory, live translation while
+people talk, Soniox and Deepgram as cloud engines, 16 kHz audio, and Words and names.
+The full list with status is in [`docs/designs/architecture_research.md`](docs/designs/architecture_research.md).
+
+- Try Soniox, Deepgram and Words and names in a real conversation
+- Record the next dinner (with everyone's agreement), then compare engines offline on the same
+  audio: Whisper, a streaming model, Soniox and Deepgram
+- A phone-only engine, for listening without a Mac or a cloud key
 - Spoken output to earbuds, in your own voice
 - Two-phone mode (each person on their own phone)
 - More UI languages (contributions welcome)
