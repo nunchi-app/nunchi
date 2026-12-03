@@ -1,6 +1,6 @@
 # Word list — design
 
-Status: built 2026-12-02 (nunchi-ears measured on synthetic clips; not yet tried in a real conversation). Owner's go-ahead the same day, after looking at Luna Translator's structured
+Status: built 2026-12-02; **Whisper prompt removed 2026-12-04** after the first real conversation (see §5a). Owner's go-ahead the same day, after looking at Luna Translator's structured
 term pairs. Goal: names and the Korean words the owner drops into English come out right, in every engine
 and in the translation.
 
@@ -60,6 +60,22 @@ languages. A change to the list restarts listening like the other listening fiel
   one (Korean particles attach: 예빈아, 김치를). Any other Hangul still rejects the hypothesis.
 - Prompt leak: a hypothesis whose words are all listed terms (or start with one) and whose average
   log-probability is below −1.0 is dropped.
+
+### 5a. Measured on a real conversation (2026-12-03): the Whisper prompt is gone
+
+The first real test (owner and Yebin, 7 minutes, recorded with consent, list `necmi = 네즈미`) was replayed
+through the final decode path in three ways:
+
+| Whisper prompt | Result |
+|---|---|
+| the list, as built | ~20 of the owner's English lines came out as Korean or as the listed words (`Right now I'm focusing on Turkish, Korean and English…` → `지금`; `Why not? I can make my own application…` → `네, 왜 안? 제가 제`; a 4.6 s line dropped by the script check). Those decodes also re-ran at temperature 0.4 and on both languages, taking 4–5 s each and holding up every line behind them (waits up to 11 s). |
+| none | The owner's English correct; Yebin's Korean the same as with the list, except her name for the owner came out `레즈미`/`내즈미` instead of `네즈미`. |
+| only the pieces in the decode's script (Latin to English decodes, Hangul to Korean) | Korean names right, but `necmi` leaked into English decodes (`o, necmi mi`, `necmi` for whole lines). |
+
+So nunchi-ears no longer prompts Whisper: the list keeps allowing listed Hangul words in English lines (script
+check), and still reaches DeepSeek, Deepgram and Soniox. The leak filter went with the prompt. The synthetic
+gains in §1 (`yabin` → `Yebin`, `NEMSEE` → `냄새`) are lost; a Korean-only prompt for Korean decodes could bring
+back Korean name spelling, to be measured on the next recording before it returns.
 
 ## 6. Tests
 
