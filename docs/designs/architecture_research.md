@@ -58,6 +58,7 @@ region (US/EU/JP/IN), and no published Korean error rate.
 | OpenAI gpt-realtime-translate | ko out, no tr out | adapts tone, no cloning | $0.034/min |
 | Open cascade: ASR → MT → **Qwen3-TTS** (Apache-2.0, 3 s cloning, MLX port) | ko, en; no tr | yes | run on the M3; Turkish needs another TTS |
 | Open cascade: ASR → MT → **Chatterbox Multilingual V3** (MIT, 0.5B, 23 languages) | **ko, en, tr** | yes, from a short clip | checked on GitHub 2026-11-30: active (last push 2026-11-04, not archived; the research pass's "retired" was wrong), Perth watermark in every output; first-audio latency on the M3 not measured. The fast Turbo/Nano variants are English only |
+| External local TTS server: **VoiceStudio** (AGPL-3.0; ElevenLabs-compatible `/stream` & WS `/stream-input`; 15+ engines incl. OmniVoice, CosyVoice 3, MLX-Audio) | depends on engine (OmniVoice: 646 langs; CosyVoice 3 / MLX-Audio / etc.) | yes (cloning) | evaluated 2026-12-05: useful for earbuds prototyping, comparing ko/en/tr TTS engines on M3, and generating synthetic multi-speaker dinner test clips (`POST /v1/text-to-dialogue`). Keep strictly external (AGPL-3.0; never copy code into Apache-2.0 Nunchi); default OmniVoice weights are CC-BY-NC so pick Apache-2.0/MIT engines for defaults. Not a fit for nunchi-ears live ASR (single-speaker dictation WS, no live diarization/voice memory, ~457 MB idle Electron/Python stack) or phone-only (iOS needs 7-day sideload). 16 GB M3 RAM contention alongside nunchi-ears and TTFA latency unmeasured |
 | Avoid in an Apache-2.0 project | XTTS-v2, F5-TTS weights, Fish S2, Seamless, IndexTTS2 (non-commercial licences) |
 
 Consent design for any cloning: only the owner's own voice, enrolled by the owner with a recorded consent
@@ -147,4 +148,4 @@ Qwen3-TTS: https://github.com/QwenLM/Qwen3-TTS · Even Realities support:
 https://support.evenrealities.com/hc/en-us/articles/14273795154319 · Apple Live Translation:
 https://support.apple.com/en-lamr/123185 · Google Live Translate:
 https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-3-5-translate/ ·
-Timekettle X1 review: https://www.techradar.com/pro/timekettle-x1-ai-interpreter-hub-review
+Timekettle X1 review: https://www.techradar.com/pro/timekettle-x1-ai-interpreter-hub-review · VoiceStudio: https://github.com/debpalash/VoiceStudio
