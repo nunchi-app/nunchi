@@ -1,4 +1,5 @@
-import { CloudEngine, type CloudDeps, type Dial, type Raw, type Read, type SocketLike, type Token } from './cloud';
+import { CloudEngine, type CloudDeps, type Dial, type Raw, type Read, type Token } from './cloud';
+import type { SocketLike } from './socket';
 import type { AudioInput, EngineErrorKind, ListenOptions } from './types';
 
 export type { SocketCtor } from './cloud';

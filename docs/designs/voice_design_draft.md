@@ -206,7 +206,7 @@ States: off → connecting → listening ⇄ reconnecting → failed.
 
 | Event | Action | Owner half | Guest half |
 |---|---|---|---|
-| Socket closes or ping times out | reconnect after 1, 2, 4, 8, 8 s, then `failed`; audio during the gap is dropped | "Reconnecting…" | indicator stops saying 듣고 있어요 |
+| Socket closes, does not open within 10 s, or (nunchi-ears) three ping intervals pass without a message | reconnect after 1, 2, 4, 8, 8 s, then `failed`; audio during the gap is dropped | "Reconnecting…" | indicator stops saying 듣고 있어요 |
 | `auth` error or a failed token mint | `failed`, open Settings | cause | 잠시만 기다려 주세요 |
 | `replaced` | `off` | "Listening moved to another device" | — |
 | Track `mute`/`ended`, AudioContext `interrupted`/`suspended`, page hidden | pause (keep session and names) | "Paused, tap to resume" | 일시 정지됨 |

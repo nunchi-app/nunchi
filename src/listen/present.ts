@@ -24,7 +24,8 @@ const CLOUD_STOPS: Partial<Record<ListenStop, ListenStop>> = { auth: 'cloudAuth'
 
 /** Status line on the owner's half; null hides it. `source` is the nunchi-ears wss:// address or a cloud engine's name. */
 export function ownerStatus(state: ListenState, detail: string | undefined, ui: UiStrings, source: string): string | null {
-  if (state === 'listening' || state === 'connecting') return `${ui.listening} · ${hostOf(source)}${recordingMark(detail, ui)}`;
+  if (state === 'listening') return `${ui.listening} · ${hostOf(source)}${recordingMark(detail, ui)}`;
+  if (state === 'connecting') return `${ui.connecting} · ${hostOf(source)}`;
   if (state === 'reconnecting') return ui.reconnecting;
   if (state === 'paused') return ui.paused;
   if (state === 'failed') return stopReason(detail, ui, source);

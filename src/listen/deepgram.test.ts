@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SocketCtor } from './cloud';
 import { DeepgramEngine } from './deepgram';
+import { OPEN_TIMEOUT_MS } from './socket';
 import type { AudioInput, EngineEvent } from './types';
 
 const KEY = 'dg0123456789abcdef';
@@ -389,6 +390,40 @@ describe('failures', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(signal?.aborted).toBe(true);
     expect(kinds()).toEqual(['error:connect', 'stopped']);
+  });
+
+  it('gives up on a socket that never opens, asks why once, and reconnects', async () => {
+    vi.useFakeTimers();
+    begin();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS - 1);
+    expect(kinds()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kinds()).toEqual(['error:connect', 'stopped']);
+    expect(FakeSocket.last.closed).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    FakeSocket.last.open();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS * 5);
+    expect(kinds()).toHaveLength(2);
+  });
+
+  it('keeps an open stream that has nothing to say: a quiet room is not a dead connection', async () => {
+    vi.useFakeTimers();
+    const { socket } = await setupWithFakeTimers();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(socket.closed).toBe(false);
+    expect(kinds()).toEqual([]);
+  });
+
+  it('reports nothing when stopped before a socket that never opens', async () => {
+    vi.useFakeTimers();
+    const engine = begin();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS - 1_000);
+    engine.stop();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS * 2);
+    expect(FakeSocket.last.closed).toBe(true);
+    expect(kinds()).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('reports connect when the socket cannot even be created', async () => {

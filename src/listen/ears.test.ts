@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EarsEngine, PING_MS } from './ears';
+import { OPEN_TIMEOUT_MS } from './socket';
 import type { AudioInput, EngineEvent } from './types';
 
 class FakeSocket {
@@ -281,5 +282,72 @@ describe('EarsEngine', () => {
     socket.receive({ type: 'ready', session: 'S1' });
     vi.advanceTimersByTime(PING_MS);
     expect(socket.json().some((m) => m.type === 'ping')).toBe(true);
+  });
+});
+
+describe('a connection that says nothing', () => {
+  const stops = () => events.filter((e) => e.type === 'state' && e.state === 'stopped');
+
+  beforeEach(() => vi.useFakeTimers());
+
+  it('gives up on a socket that never opens, once, and ignores whatever it does later', () => {
+    const { socket } = start();
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS - 1);
+    expect(events).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(stops()).toHaveLength(1);
+    expect(socket.closed).toBe(true);
+
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS * 10);
+    expect(events).toHaveLength(1);
+    expect(socket.sent).toEqual([]);
+  });
+
+  it('gives up on a socket that opens but never gets ready', () => {
+    const { socket } = start();
+    socket.open();
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS);
+    expect(stops()).toHaveLength(1);
+  });
+
+  it('reports nothing after stop(), even if the socket never opened', () => {
+    const { engine } = start();
+    engine.stop();
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS * 2);
+    expect(events).toEqual([]);
+  });
+
+  it('gives up after three ping intervals without any message, and stops sending audio', () => {
+    const { socket, push } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    vi.advanceTimersByTime(PING_MS * 3 - 1);
+    expect(stops()).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(stops()).toHaveLength(1);
+    expect(socket.closed).toBe(true);
+
+    const sent = socket.sent.length;
+    push(new Int16Array(4));
+    vi.advanceTimersByTime(PING_MS * 5);
+    expect(socket.sent).toHaveLength(sent);
+    expect(stops()).toHaveLength(1);
+  });
+
+  it.each([
+    ['a pong', { type: 'pong', t: 1 }],
+    ['a caption', { type: 'drop', id: '1' }],
+  ])('stays connected as long as %s arrives now and then', (_name, message) => {
+    const { socket } = start();
+    socket.open();
+    socket.receive({ type: 'ready', session: 'S1' });
+    for (let i = 0; i < 20; i += 1) {
+      vi.advanceTimersByTime(PING_MS * 2);
+      socket.receive(message);
+    }
+    expect(stops()).toHaveLength(0);
+    expect(socket.closed).toBe(false);
   });
 });
