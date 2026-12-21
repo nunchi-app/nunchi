@@ -1,6 +1,6 @@
 # Two-phone mode: design draft
 
-Status: draft v1, 2026-12-21. Not stress-tested yet, nothing built. Waiting for the owner's decisions in §12.
+Status: draft v1, 2026-12-21, with the owner's decisions of the same day (§12). Not stress-tested yet. Step 1 is next.
 Repos: nunchi (the PWA) and nunchi-ears (the relay, §4).
 
 ## 0. Summary
@@ -153,12 +153,11 @@ Sealed JSON, all with `v: 1`.
 
 Reconnects use Listen's waits (1, 2, 4, 8, 8 s), but keep trying every 8 s while the page is visible.
 
-**An attempt that does not open within 8 s is given up and tried again.** WebKit bug 308073 (reported on iOS 26.3) describes a
+**An attempt that does not open within 10 s is given up and tried again.** WebKit bug 308073 (reported on iOS 26.3) describes a
 new WebSocket that stays in "connecting" after the app returns from the background, with no event at all.
 
-> **Found on the way:** Listen has no such limit today. With a socket that never opens, it was still "connecting" after
-> one simulated hour, and the owner's half says "Listening" in that state. This deserves its own small fix
-> before the recorded dinner, whatever happens to this design.
+Listen had neither this limit nor a check that its pings are answered, and showed "Listening" in both cases. Both were
+fixed before this design is built; `src/listen/socket.ts` has the shared part the room connection uses too.
 
 ## 8. What people see
 
@@ -230,13 +229,12 @@ Later, each with its own design:
   consent and a pipeline that hears two streams, which nunchi-ears cannot do today.
 - **A relay you host yourself**, for dinners without the Mac.
 
-## 12. Decisions for the owner
+## 12. Decisions (the owner, 2026-12-21)
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Is it fine that two-phone mode needs the Mac running, also for typing only? | Yes, first version. A hosted relay means running a service and dropping "there is no server" |
-| 2 | Should the owner's half fill the screen when a guest phone joins? | Yes, with a button to bring the family's half back |
-| 3 | Should a guest phone see only what was said after the room opened? | Yes. The phone may still hold an earlier evening |
+1. **Two-phone mode needs the Mac running**, also for typing only. A hosted relay would mean running a service and dropping
+   "there is no server".
+2. **The owner's half fills the screen when a guest phone joins**, with a button to bring the family's half back.
+3. **A guest phone sees only what was said after the room opened.** The owner's phone may still hold an earlier evening.
 
 ## Sources
 
