@@ -137,7 +137,8 @@ Known limits (being worked on):
   translation key is sent only to the base URL in Settings, and only when translating.
 - Listening: with nunchi-ears, audio goes only to your own Mac (through its Cloudflare tunnel)
   and is never stored unless you start it with `--record`. With Soniox or Deepgram, audio and
-  the word list go to that service while you listen, and its key goes only to that service.
+  the word list go to that service while you listen, and its key goes only to that service. Nunchi
+  opts out of Deepgram's model improvement program, so Deepgram does not keep the audio for training.
   Transcripts stay in this browser like typed messages.
 - Remembered voices are fingerprints (numbers, not audio), kept only on your Mac, and only for
   people you named and ticked after asking them.

@@ -118,6 +118,7 @@ describe('connection', () => {
     expect(url.searchParams.get('utterance_end_ms')).toBe('1000');
     expect(url.searchParams.get('diarize')).toBe('true');
     expect(url.searchParams.get('punctuate')).toBe('true');
+    expect(url.searchParams.get('mip_opt_out')).toBe('true');
     expect(socket.protocols).toEqual(['token', KEY]);
     expect(socket.binaryType).toBe('arraybuffer');
     expect(fetchMock).not.toHaveBeenCalled();
