@@ -141,6 +141,7 @@ export function listenUrl(sampleRate: number, languages: readonly string[], term
     utterance_end_ms: '1000',
     diarize: 'true',
     punctuate: 'true',
+    mip_opt_out: 'true', // the table's voices: without this Deepgram keeps the audio to train its models
   };
   for (const [name, value] of Object.entries(rest)) params.append(name, value);
   return `${WS_URL}?${params.toString()}`;

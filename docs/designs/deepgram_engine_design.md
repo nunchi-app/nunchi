@@ -66,6 +66,7 @@ URL: `wss://api.deepgram.com/v1/listen` with
 | `language_hint` | each allowed language, repeated (`language_hint=ko&language_hint=en`) | bias, not restriction; an unsupported code fails the handshake with 400, and en, tr, ko are all supported |
 | `encoding`, `sample_rate`, `channels` | `linear16`, the input rate (16000), `1` | the capture worklet's output |
 | `interim_results` | `true` | partials; also required by `utterance_end_ms` |
+| `mip_opt_out` | `true` | added 2026-12-21: by default Deepgram keeps audio to train its models, and these are guests' voices; opted out, it is kept only while the request runs. No effect on list prices since 2026-03-05 (Deepgram changelog) |
 | `endpointing` | `100` | Deepgram's recommendation for code-switching; finalizes words quickly |
 | `utterance_end_ms` | `1000` | closes an utterance after 1 s without words, like Soniox's 1 s endpoint |
 | `diarize` | `true` | streaming diarization (v1); words get `speaker` |

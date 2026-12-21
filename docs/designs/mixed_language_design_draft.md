@@ -235,6 +235,12 @@ Phase 1 is merged (nunchi-ears #3, split pieces on the 8 s window). Its quality 
 still costs +1.2 to +1.7 s on the loaded machine, over the 1 s budget, which the owner accepted for now
 (brief, finding 10). Next: phase 2 (§5), then the held-out dinner.
 
+Status 2026-12-21: both next steps have a command. Phase 2: `DEEPSEEK_API_KEY=… npm run test:live` checks whether the
+word list alone turns `abonem` into 아버님, and that ordinary English stays free of listed words; the prompt sentence
+(§5 step 3) is added only if that fails. Held-out dinner: with `--record`, nunchi-ears now writes every line's flag,
+split and drop reason, and `scripts/bench.py review` prints the pass rule of §8 with the lines to read. This also
+answers why a line like #60 is lost, if it happens again.
+
 ## 11. Not in this design
 
 - Joining a speaker's separate lines (Yebin's Korean tail came 2.6 s after her English, as its own utterances)

@@ -112,7 +112,22 @@ Because the default engine is our own, its live experience comes first:
 | 5a | The phone sends 16 kHz instead of 48 kHz (low-pass and decimate in the capture worklet): ~115 MB per hour of listening on mobile data instead of ~350 MB, for both engines | PWA | done (`42ceca8`) |
 | 5b | Deepgram engine option (Nova-3 `multi`: ko, en, tr in one stream, speakers per word; BYOK key as the socket's `token` subprotocol; $200 free credit, then ~$0.47/h). Soniox and Deepgram share one cloud module; this also fixed two Soniox bugs (a key error said "nunchi-ears"; a dropped connection lost the sentence being spoken) and its browser `fetch` call. Design: `deepgram_engine_design.md` | PWA | built, not yet tried on the live service |
 | 5c | Word list (Settings → Words and names): names and the Korean words said inside English reach every engine (Whisper prompt with listed Hangul allowed in English lines, Deepgram keyterms, Soniox context terms) and DeepSeek. On synthetic clips: `yabin` → `Yebin`, `NEMSEE` → `냄새`, a lost `김치` kept. Design: `word_list_design.md` | ears + PWA | built; the Whisper prompt was removed after the first real conversation (2026-12-03), where it turned the owner's English into Korean and slowed finals (`word_list_design.md` §5a) |
-| 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox on the same audio | ears | |
+| 5d | Mixed-language lines: a 16 s window for short lines, a broken line split into language pieces. Design: `mixed_language_design_draft.md` | ears + PWA | phases 0 and 1 done (`f874e3c`, `1e8758a`); phase 2 (the owner's Korean words) waits for `npm run test:live` with a DeepSeek key |
+| 6 | Next dinner, recorded; then an offline bench: our engine (Whisper now, Nemotron streaming next) vs Soniox and Deepgram on the same audio | ears | tools ready 2026-12-21, **the dinner is next**: a recording now says how every line was decoded, and `scripts/bench.py` reviews it, runs ears, Soniox and Deepgram on it, and scores them against labels (see below). Nemotron is not in the bench yet |
+
+### After the recorded dinner
+
+Everyone at the table agrees to the recording first, and separately to their voice going to Soniox or Deepgram; the
+bench refuses a cloud run without `--everyone-agreed`. How to run each step is in the nunchi-ears README.
+
+1. `bench.py review` on the evening's `.jsonl` files: the held-out check (flagged lines at most 5 % of lines of 2 s or
+   more), every flagged and dropped line, and the delays.
+2. Pick 5–10 minutes with several people talking and language switches. `run --engine ears`, then `labels`, and
+   correct the table by ear with someone who speaks Korean.
+3. `run` Soniox and Deepgram on the same stretch if everyone agreed, then `score`. This is also their first try on
+   the live services.
+4. Decide from the error rate, the must-have words, the speakers and the delay where to invest: Whisper, Nemotron
+   streaming, or a cloud engine. Scores from one table are a guide, not a benchmark.
 
 ### Voice memory: rules it must keep
 
