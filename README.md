@@ -221,7 +221,7 @@ The full list with status is in [`docs/designs/architecture_research.md`](docs/d
   audio: Whisper, Soniox and Deepgram with the bench in nunchi-ears, and later a streaming model
 - A phone-only engine, for listening without a Mac or a cloud key
 - Spoken output to earbuds, in your own voice
-- Two-phone mode (each person on their own phone)
+- Two-phone mode (each person on their own phone); [design draft](docs/designs/two_phone_design_draft.md), nothing built yet
 - More UI languages (contributions welcome)
 
 ## License
