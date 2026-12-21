@@ -1,3 +1,4 @@
+import { abandon, OPEN, OPEN_TIMEOUT_MS, type SocketLike } from './socket';
 import type {
   AudioInput,
   EngineErrorKind,
@@ -10,21 +11,12 @@ import type {
 } from './types';
 
 export const PING_MS = 15_000;
-const OPEN = 1;
+/** Ping intervals without any message before the connection counts as lost; the server waits 45 s too. */
+const SILENT_PINGS_MAX = 3;
 const NAME_MAX = 24;
 const VOICE_ID = /^v\d+$/;
 const VOICE_ERRORS: readonly string[] = ['too_short', 'full', 'save', 'off'];
 
-interface SocketLike {
-  readyState: number;
-  binaryType: string;
-  send(data: string | ArrayBufferView): void;
-  close(code?: number): void;
-  onopen: (() => void) | null;
-  onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
-  onerror: (() => void) | null;
-}
 type SocketCtor = new (url: string) => SocketLike;
 type Emit = (event: EngineEvent) => void;
 type Raw = Record<string, unknown>;
@@ -41,7 +33,9 @@ export class EarsEngine implements ListenEngine {
   private session = '';
   private ready = false;
   private stopped = false;
+  private opening?: ReturnType<typeof setTimeout>;
   private ping?: ReturnType<typeof setInterval>;
+  private silentPings = 0;
 
   constructor(
     private readonly url: string,
@@ -61,6 +55,7 @@ export class EarsEngine implements ListenEngine {
       this.halt();
       if (!this.stopped) emit({ type: 'state', state: 'stopped' });
     };
+    this.opening = setTimeout(() => this.giveUp(emit), OPEN_TIMEOUT_MS);
     input.onFrame((frame) => {
       if (this.ready && socket.readyState === OPEN) socket.send(frame);
     });
@@ -93,12 +88,21 @@ export class EarsEngine implements ListenEngine {
     };
   }
 
+  /** No event will tell the outcome of this connection, so report it as closed; the controller reconnects. */
+  private giveUp(emit: Emit): void {
+    this.halt();
+    if (this.socket) abandon(this.socket);
+    emit({ type: 'state', state: 'stopped' });
+  }
+
   private halt(): void {
+    clearTimeout(this.opening);
     clearInterval(this.ping);
     this.ready = false;
   }
 
   private receive(data: unknown, emit: Emit): void {
+    this.silentPings = 0;
     const msg = parseMessage(data);
     if (!msg) return;
     if (msg.type === 'ready') return this.onReady(msg, emit);
@@ -109,10 +113,18 @@ export class EarsEngine implements ListenEngine {
   private onReady(msg: Raw, emit: Emit): void {
     this.session = String(msg.session ?? '');
     this.ready = true;
-    this.ping = setInterval(() => this.socket?.send(JSON.stringify({ type: 'ping', t: Date.now() })), PING_MS);
+    clearTimeout(this.opening);
+    this.ping = setInterval(() => this.keepAlive(emit), PING_MS);
     emit({ type: 'state', state: 'listening', recording: msg.recording === true });
     const voices = voiceList(msg.voices);
     if (voices) emit({ type: 'voices', voices });
+  }
+
+  /** The server answers every ping. A phone that changes networks can hold a dead socket for minutes. */
+  private keepAlive(emit: Emit): void {
+    this.silentPings += 1;
+    if (this.silentPings >= SILENT_PINGS_MAX) return this.giveUp(emit);
+    this.socket?.send(JSON.stringify({ type: 'ping', t: Date.now() }));
   }
 }
 

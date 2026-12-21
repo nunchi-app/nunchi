@@ -10,7 +10,7 @@ describe('ownerStatus', () => {
   it.each<[Parameters<typeof ownerStatus>[0], string | undefined, string | null]>([
     ['listening', undefined, 'Listening · abc.trycloudflare.com'],
     ['listening', 'recording', 'Listening · abc.trycloudflare.com · ● Recording'],
-    ['connecting', undefined, 'Listening · abc.trycloudflare.com'],
+    ['connecting', undefined, 'Connecting… · abc.trycloudflare.com'],
     ['reconnecting', undefined, 'Reconnecting…'],
     ['paused', 'hidden', 'Paused · tap the mic to resume'],
     ['failed', 'mic', "Microphone blocked. Allow it in the browser's site settings."],
@@ -51,6 +51,7 @@ describe('guestStatus', () => {
   it('tells the family only while the phone is really listening, or paused', () => {
     expect(guestStatus('listening', ko)).toBe('듣고 있어요');
     expect(guestStatus('paused', ko)).toBe('일시 정지됨');
+    expect(guestStatus('connecting', ko)).toBeNull();
     expect(guestStatus('reconnecting', ko)).toBeNull();
     expect(guestStatus('failed', ko)).toBeNull();
   });

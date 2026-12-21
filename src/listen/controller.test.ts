@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BACKOFF_MS, ListenController } from './controller';
+import { EarsEngine } from './ears';
+import { OPEN_TIMEOUT_MS } from './socket';
 import type { AudioInput, EngineEvent, ListenEngine, ListenState } from './types';
 
 let emitToApp: (e: EngineEvent) => void;
@@ -85,6 +87,36 @@ describe('ListenController', () => {
     }
     emitToApp({ type: 'state', state: 'stopped' });
     expect(lastState()).toBe('failed');
+    expect(input.stop).toHaveBeenCalled();
+  });
+
+  it('retries, then fails instead of waiting forever, when no nunchi-ears socket ever opens', async () => {
+    vi.useFakeTimers();
+    let sockets = 0;
+    class StuckSocket {
+      readyState = 0;
+      constructor() {
+        sockets += 1;
+      }
+      send() {}
+      close() {} // like the iOS bug: no close event either
+    }
+    const c = new ListenController(
+      {
+        openInput,
+        createEngine: () => new EarsEngine('wss://ears.example', 'tok', StuckSocket as never),
+        options: () => ({ languages: ['ko', 'en'], maxSpeakers: 5, terms: [] }),
+      },
+      (state, detail) => states.push([state, detail]),
+      () => undefined,
+    );
+    await c.start();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    expect(lastState()).toBe('reconnecting');
+    const waits = BACKOFF_MS.reduce((sum, ms) => sum + ms, 0);
+    await vi.advanceTimersByTimeAsync(waits + OPEN_TIMEOUT_MS * BACKOFF_MS.length);
+    expect(states.at(-1)).toEqual(['failed', 'connect']);
+    expect(sockets).toBe(BACKOFF_MS.length + 1);
     expect(input.stop).toHaveBeenCalled();
   });
 

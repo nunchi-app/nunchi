@@ -1,4 +1,5 @@
 import { parseMessage } from './ears';
+import { abandon, OPEN, OPEN_TIMEOUT_MS, type SocketLike } from './socket';
 import type {
   AudioInput,
   EngineErrorKind,
@@ -16,7 +17,6 @@ import type {
 const CLOSE_WAIT_MS = 2_000;
 /** After this many final characters a partial uses the finals' language only, as its final will. */
 const LANGUAGE_LOCK_CHARS = 8;
-const OPEN = 1;
 
 /** Prefix for every key this page load produces; a reload must never revive an old key. */
 export const PAGE = Math.random().toString(36).slice(2, 8);
@@ -37,16 +37,6 @@ export interface Token {
   readonly language?: string;
 }
 
-export interface SocketLike {
-  readyState: number;
-  binaryType: string;
-  send(data: string | ArrayBufferView): void;
-  close(code?: number): void;
-  onopen: (() => void) | null;
-  onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
-  onerror: (() => void) | null;
-}
 export type SocketCtor = new (url: string, protocols: string[]) => SocketLike;
 
 export interface CloudDeps {
@@ -258,6 +248,7 @@ export abstract class CloudEngine implements ListenEngine {
   private abort = new AbortController();
   private tokens = new TokenStream('', []);
   private emit: Emit = () => undefined;
+  /** Waits for the socket to open, and after stop() for the server to finish. */
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
   private halting = false;
@@ -310,6 +301,7 @@ export abstract class CloudEngine implements ListenEngine {
     this.flush();
     const socket = this.socket;
     if (socket?.readyState === OPEN) socket.send(this.endMessage);
+    clearTimeout(this.timer);
     this.timer = setTimeout(() => this.close(), CLOSE_WAIT_MS);
   }
 
@@ -338,11 +330,19 @@ export abstract class CloudEngine implements ListenEngine {
     socket.onmessage = (event) => this.receive(event.data, emit);
     socket.onerror = () => undefined; // a close event always follows and carries the outcome
     socket.onclose = () => void this.onClose(emit);
+    this.timer = setTimeout(() => this.giveUp(socket, emit), OPEN_TIMEOUT_MS);
+  }
+
+  /** The socket never opened and no close event will come: treat it as closed. */
+  private giveUp(socket: SocketLike, emit: Emit): void {
+    abandon(socket);
+    void this.onClose(emit);
   }
 
   private onOpen(socket: SocketLike, input: AudioInput, options: ListenOptions): void {
     this.wasOpen = true;
     if (this.stopped) return this.close();
+    clearTimeout(this.timer);
     this.configure(socket, input, options);
   }
 
