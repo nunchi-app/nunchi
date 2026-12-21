@@ -218,7 +218,7 @@ The full list with status is in [`docs/designs/architecture_research.md`](docs/d
 
 - Try Soniox, Deepgram and Words and names in a real conversation
 - Record the next dinner (with everyone's agreement), then compare engines offline on the same
-  audio: Whisper, a streaming model, Soniox and Deepgram
+  audio: Whisper, Soniox and Deepgram with the bench in nunchi-ears, and later a streaming model
 - A phone-only engine, for listening without a Mac or a cloud key
 - Spoken output to earbuds, in your own voice
 - Two-phone mode (each person on their own phone)
