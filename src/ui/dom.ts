@@ -43,6 +43,26 @@ export const slidersIcon = (): SVGSVGElement =>
     ['circle', { cx: '7', cy: '17', r: '2.25' }],
   ]);
 
+/** Two-phone mode: a phone. */
+export const phoneIcon = (): SVGSVGElement =>
+  icon([
+    ['rect', { x: '7', y: '2.75', width: '10', height: '18.5', rx: '2.25' }],
+    ['path', { d: 'M10.75 18.25h2.5' }],
+  ]);
+
+/** A QR code, always dark on white with the four empty modules around it that scanners need. */
+export function qrImage(matrix: readonly (readonly number[])[], label: string): SVGSVGElement {
+  const size = matrix.length + 8;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  setAttrs(svg, { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' });
+  const dark = matrix.flatMap((row, y) => row.flatMap((module, x) => (module ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])));
+  const [paper, modules] = [document.createElementNS(SVG_NS, 'rect'), document.createElementNS(SVG_NS, 'path')];
+  setAttrs(paper, { width: String(size), height: String(size), fill: '#fff' });
+  setAttrs(modules, { d: dark.join(''), fill: '#000' });
+  svg.append(paper, modules);
+  return svg;
+}
+
 /** Listen: a microphone. */
 export const micIcon = (): SVGSVGElement =>
   icon([

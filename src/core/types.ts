@@ -29,6 +29,15 @@ export interface Message {
   readonly lang?: string;
 }
 
+/** An open two-phone room, kept so it survives a reload of the owner's page. */
+export interface RoomRecord {
+  /** The key in the QR code: 32 bytes, base64url. */
+  readonly secret: string;
+  readonly openedAt: number;
+  /** The last message before the room opened: guests see only what came later. */
+  readonly after: string | null;
+}
+
 export const TEXT_SCALES = [1, 1.25, 1.5] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 

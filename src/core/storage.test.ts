@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   loadConversation,
+  loadRoom,
   loadSpeakerNames,
+  saveRoom,
   saveSpeakerNames,
   validateWsUrl,
   loadSettings,
@@ -317,5 +319,32 @@ describe('validateSettings', () => {
   it('does not ask for a key when none was saved before', () => {
     const fresh = { ...DEFAULT_SETTINGS };
     expect(validateSettings(fresh, { ...fresh, baseUrl: 'https://api.openai.com/v1' })).toBeNull();
+  });
+});
+
+describe('the open room', () => {
+  const room = { secret: 'k'.repeat(43), openedAt: 1_700_000_000_000, after: 'm1' };
+
+  it('survives a reload and is gone after End', () => {
+    const storage = memoryStorage();
+    expect(loadRoom(storage)).toBeNull();
+    saveRoom(room, storage);
+    expect(loadRoom(storage)).toEqual(room);
+    saveRoom(null, storage);
+    expect(loadRoom(storage)).toBeNull();
+  });
+
+  it.each([
+    ['a damaged key', { ...room, secret: 'short' }],
+    ['no key', { openedAt: 1 }],
+    ['no start', { ...room, openedAt: 'today' }],
+    ['something else', 'text'],
+  ])('ignores %s', (_name, value) => {
+    expect(loadRoom(memoryStorage({ 'nunchi.room.v1': JSON.stringify(value) }))).toBeNull();
+  });
+
+  it('keeps only what it knows', () => {
+    const storage = memoryStorage({ 'nunchi.room.v1': JSON.stringify({ ...room, after: 7, extra: 1 }) });
+    expect(loadRoom(storage)).toEqual({ ...room, after: null });
   });
 });

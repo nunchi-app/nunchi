@@ -14,8 +14,8 @@ export interface PaneHandlers {
 export interface Pane {
   readonly root: HTMLElement;
   configure(langCode: string, otherCode: string): void;
-  /** Bottom = this side is writing (composer). Top = the other side is writing (reply button). */
-  setPosition(position: 'top' | 'bottom'): void;
+  /** Bottom = this side is writing (composer). Top = the other side is writing (reply button). Reading = neither. */
+  setPosition(position: 'top' | 'bottom' | 'reading'): void;
   render(messages: readonly Message[], streaming: ReadonlyMap<string, string>): void;
   update(message: Message, streaming?: string): void;
   /** Captions still being spoken, in a fixed area under the log so nothing in the log jumps. */

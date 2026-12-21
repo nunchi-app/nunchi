@@ -1,13 +1,24 @@
 import { LANGUAGES } from './languages';
 import { cleanSpeakerName, type SpeakerNames } from './speakers';
-import { ERROR_KINDS, TEXT_SCALES, type ErrorKind, type Message, type Settings, type SideId, type TextScale } from './types';
+import {
+  ERROR_KINDS,
+  TEXT_SCALES,
+  type ErrorKind,
+  type Message,
+  type RoomRecord,
+  type Settings,
+  type SideId,
+  type TextScale,
+} from './types';
 
 const SETTINGS_KEY = 'nunchi.settings.v1';
 const CONVERSATION_KEY = 'nunchi.conversation.v1';
 const SPEAKERS_KEY = 'nunchi.speakers.v1';
+const ROOM_KEY = 'nunchi.room.v1';
 const TABLE_MIN = 2;
 const TABLE_MAX = 12;
 const EARS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
+const ROOM_SECRET = /^[A-Za-z0-9_-]{43}$/; // 32 bytes
 const SCENE_MAX = 1_000;
 const TERMS_MAX = 1_000;
 const KEY_MAX = 200;
@@ -71,6 +82,7 @@ export function validateSettings(prev: Settings, next: Settings, keyReentered = 
 }
 
 export const isEarsToken = (token: string): boolean => EARS_TOKEN.test(token);
+export const isRoomSecret = (secret: string): boolean => ROOM_SECRET.test(secret);
 
 function earsError(next: Settings): SettingsError | null {
   if (next.engine !== 'ears') return null;
@@ -133,6 +145,16 @@ export function loadSpeakerNames(storage: Storage = localStorage): SpeakerNames 
 
 export function saveSpeakerNames(names: SpeakerNames, storage: Storage = localStorage): boolean {
   return write(storage, SPEAKERS_KEY, names);
+}
+
+export function loadRoom(storage: Storage = localStorage): RoomRecord | null {
+  const { secret, openedAt, after } = asRecord(read(storage, ROOM_KEY));
+  if (typeof secret !== 'string' || !isRoomSecret(secret) || typeof openedAt !== 'number') return null;
+  return { secret, openedAt, after: typeof after === 'string' ? after : null };
+}
+
+export function saveRoom(room: RoomRecord | null, storage: Storage = localStorage): boolean {
+  return write(storage, ROOM_KEY, room);
 }
 
 function read(storage: Storage, key: string): unknown {

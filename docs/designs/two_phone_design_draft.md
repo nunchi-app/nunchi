@@ -1,6 +1,7 @@
 # Two-phone mode: design draft
 
-Status: draft v1, 2026-12-21, with the owner's decisions of the same day (§12). Not stress-tested yet. Step 1 is next.
+Status: draft v1, 2026-12-21, with the owner's decisions of the same day (§12). Not stress-tested yet. Steps 1 and 2 are
+built; the check on real phones (end of step 2) is next.
 Repos: nunchi (the PWA) and nunchi-ears (the relay, §4).
 
 ## 0. Summary
@@ -97,14 +98,15 @@ so the PWA can say "Update nunchi-ears on your Mac".
   it in `sessionStorage`, so a reload works and closing the tab forgets it.
 - `lang` lets the page speak Korean before the connection is up.
 - Every sealed message has a fresh random nonce, the sender's session id and a counter. A message whose counter is
-  not higher than the last one of its session is ignored, so replays and duplicates do nothing.
+  not higher than the last one of its session is ignored, so replays and duplicates do nothing. A page that was just
+  reloaded has no memory of old counters: until it hears newer ones, a dishonest relay could show it an old view.
 - WebCrypto does all of this in every browser the PWA supports, with no library. Sealing a 200-character message
   took 0.06 ms in Node here.
 
 **QR code.** The link is 126 to 166 characters, which is QR version 8 or 9 at level M (49 to 53 modules), easy to scan
 from a phone screen. The Mac must not draw it, because it would see the key. The PWA has no runtime
-dependencies, so it gets a small encoder of its own (byte mode, level M, versions 1 to 10), checked in tests by
-decoding its output with a dev-only library.
+dependencies, so it gets a small encoder of its own (byte mode, level M, versions 7 to 10), checked in tests by
+decoding its output with a dev-only library and against the output of another encoder.
 
 **Share link.** The same link can be sent through the phone's share sheet, for example to KakaoTalk. It stays in that
 chat, so it must stop working: a room ends when the owner ends it, and the owner's phone ends it by itself after
@@ -115,16 +117,16 @@ connected. "End" removes everyone.
 
 ## 6. Messages between the phones
 
-Sealed JSON, all with `v: 1`.
+Sealed JSON; `view` carries `v: 1`.
 
 | From | Message | Meaning |
 |---|---|---|
-| host | `view` | Everything needed to draw the half: languages, speaker labels, listen state, live captions |
-| host | `messages` | A batch of finished and waiting messages, after `view` |
+| host | `view` | Start over: languages, listen state, live captions, and how many messages follow |
+| host | `messages` | A batch of finished and waiting messages, after `view`; each has its speaker's label |
 | host | `message` | One message changed; with `stream`, the translation so far |
 | host | `live` | All live captions, replacing the previous ones |
-| host | `labels`, `listen`, `away` | Speaker labels, listen state, the owner's phone went to the background |
-| guest | `join` | Asks for `view` |
+| host | `listen`, `away` | Listen state; the owner's phone went to the background or came back |
+| guest | `join` | Asks for `view`: after connecting, and whenever the owner's phone comes back |
 | guest | `say` | `{id, text}`: a typed message |
 | guest | `retry` | `{id}`: try a failed translation again |
 
@@ -135,6 +137,9 @@ Sealed JSON, all with `v: 1`.
 - **Streaming.** At most 10 updates a second per message and for live captions; only the newest text is sent.
 - **Not sent:** keys, addresses, the scene, the word list, speaker keys' stored names other than the labels in use,
   and the technical detail of an error. The guest page already words errors neutrally.
+- **Clearing and merging.** After "Clear conversation" everything new is shared. A new sentence never joins a message from
+  before the room opened, or guests would miss it. If a reloaded page no longer has the message the room began after,
+  it shares only what comes next.
 - **The host trusts nothing it receives.** `say` always becomes a message from side B, whatever it claims. The id must
   look like ours, the text is trimmed and cut to 2,000 characters, and a guest can send at most 30 messages a minute, since
   every one costs the owner a translation. `retry` works only for messages that failed for a reason a guest may retry.
@@ -144,14 +149,15 @@ Sealed JSON, all with `v: 1`.
 | Event | Owner's phone | Guest phone |
 |---|---|---|
 | Guest phone locks or loses the network | count goes down | on return: reconnect, `join`, a fresh view |
-| Owner's phone locks or changes app | on return: reconnect, send `view` to every guest | "waiting for the other phone" at once (`away`), or after 45 s without a ping |
+| Owner's phone locks or changes app | on return: reconnect; every guest asks for a fresh `view` | "waiting for the other phone" at once (`away`), or after 45 s without a ping |
 | Typed text while disconnected | no change | shown as "not sent yet", kept, sent again with the same id |
 | The same `say` arrives twice | ignored by id, the message is sent back | "not sent yet" disappears |
 | Owner's page reloads | the room (key, start, address) is kept in `localStorage` and continues | waits |
 | nunchi-ears restarts | the tunnel has a new address: scan it again, then show a new code | waits, then must scan again |
-| Owner presses End | room closed, key deleted | "the conversation has ended", the page forgets everything |
+| Owner presses End | room closed, key deleted | "the conversation has ended", the page forgets everything but its language, so a tab that the browser reloads later does not open the owner's setup page |
 
-Reconnects use Listen's waits (1, 2, 4, 8, 8 s), but keep trying every 8 s while the page is visible.
+Reconnects use Listen's waits (1, 2, 4, 8, 8 s), but keep trying every 8 s. After five failed attempts the guest page
+suggests scanning again. When a page becomes visible it reconnects at once, or gives an open connection 4 s to answer.
 
 **An attempt that does not open within 10 s is given up and tried again.** WebKit bug 308073 (reported on iOS 26.3) describes a
 new WebSocket that stays in "connecting" after the app returns from the background, with no event at all.
@@ -215,9 +221,9 @@ environment this was written in. The checks marked "tried" and "measured" were r
 
 | # | Repo | Work | Done when |
 |---|---|---|---|
-| 1 | nunchi-ears | `/room` relay: join, forward, limits, end | Tests with real sockets: two guests, host reconnect, full room, slow guest, six wrong rooms do not lock Listen, Listen's own tests unchanged |
-| 2 | nunchi | Sealing, link, QR code, room connection, remote half, guest page **for reading only** | Tests, plus a browser test with two pages and the real relay. **Then a check on real phones:** Listen and room together on the owner's iPhone with Private Relay on and off, lock and unlock on both, a link opened from KakaoTalk, delay measured through the tunnel |
-| 3 | nunchi | Typing on the guest phone: `say`, "not sent yet", `retry`, limits. Folding the family's half | Tests: lost connection during typing, duplicate and forged messages, more than 30 a minute |
+| 1 | nunchi-ears | `/room` relay: join, forward, limits, end | **Built 2026-12-21.** Tests with real sockets: two guests, host reconnect, full room, slow guest, six wrong rooms do not lock Listen, Listen's own tests unchanged |
+| 2 | nunchi | Sealing, link, QR code, room connection, remote half, guest page **for reading only** | **Built 2026-12-21:** tests, plus a browser test with two pages and the real relay (Chromium on one computer: scan to view 0.1 s, a line reaches the guest page p50 4 ms and p95 96 ms after the owner's page shows it). `retry` came with this step. **Still open, a check on real phones:** Listen and room together on the owner's iPhone with Private Relay on and off, lock and unlock on both, a link opened from KakaoTalk, delay measured through the tunnel |
+| 3 | nunchi | Typing on the guest phone: `say`, "not sent yet", limits. Folding the family's half | Tests: lost connection during typing, duplicate and forged messages, more than 30 a minute |
 | 4 | both | README, privacy section, roadmap | |
 
 Every step ships on its own. After step 2 a family member can already follow the dinner on their own phone.
