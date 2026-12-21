@@ -26,9 +26,12 @@ const done = (id: string, from: SideId, text: string, translation: string): Mess
   status: 'done',
 });
 
-async function translate(history: Message[], from: SideId, text: string): Promise<string> {
+const KOREAN_WORDS = 'necmi = 네즈미\n아버님\n어머님';
+
+async function translate(history: Message[], from: SideId, text: string, terms = ''): Promise<string> {
   const messages = [...history, { id: 'new', from, text, translation: '', status: 'pending' as const }];
-  const raw = await translateStream({ ...settings, messages: buildMessages(settings, messages, history.length) });
+  const chat = buildMessages({ ...settings, terms }, messages, history.length);
+  const raw = await translateStream({ ...settings, messages: chat });
   return raw.trim();
 }
 
@@ -50,6 +53,20 @@ describe.skipIf(!apiKey)('live DeepSeek smoke', { timeout: 40_000 }, () => {
     const out = await translate(history, 'b', '의사예요.');
     expect(out).toMatch(/\b(He|Min-?jun)\b/);
   });
+
+  // Phase 2 of docs/designs/mixed_language_design_draft.md §5: if the first of these fails, the word list alone is
+  // not enough and wordList() needs the sentence about phonetic spellings.
+  it('reads a listed Korean word that speech recognition wrote phonetically', async () => {
+    const out = await translate([], 'a', 'The abonem or abonem, so they can hear in Korean when I am talking.', KOREAN_WORDS);
+    expect(out).toMatch(/아버님|어머님/u);
+  });
+
+  it.each(['Yeah, I can actually.', 'Ah yes, I made this one.', 'Let me see, it is a bit slow.'])(
+    'does not hear listed words in ordinary English: %s',
+    async (text) => {
+      expect(await translate([], 'a', text, KOREAN_WORDS)).not.toMatch(/네즈미|아버님|어머님/u);
+    },
+  );
 
   it('keeps Korean the owner already typed in Korean', async () => {
     const out = await translate([], 'a', '잘 먹겠습니다!');
