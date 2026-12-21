@@ -381,6 +381,20 @@ describe('without a room', () => {
     expect([relay.phones.length, saved, statuses]).toEqual([0, null, []]);
   });
 
+  it('does no work for the family’s half, before a room and after its end', async () => {
+    const room = await opened();
+    room.end();
+    vi.useFakeTimers();
+    for (const half of [room.half, host().half]) {
+      half.configure('ko', 'en');
+      half.update(message('1'));
+      half.renderLive([]);
+      half.setListen(null);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it('needs an address', () => {
     address = null;
     const room = host();
