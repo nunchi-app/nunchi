@@ -30,6 +30,27 @@ export interface UiStrings {
   voiceErrors: Record<VoiceError, string>;
   /** Why listening stopped; shown on the owner's half only. */
   listenStopped: Record<ListenStop, string>;
+  room: RoomStrings;
+}
+
+/** Two-phone mode. */
+export interface RoomStrings {
+  title: string;
+  help: string;
+  share: string;
+  copied: string;
+  /** `{n}` is the number of connected phones. */
+  phones: string;
+  joined: string;
+  end: string;
+  endConfirm: string;
+  close: string;
+  stopped: Record<'outdated' | 'replaced' | 'ended', string>;
+  /** The rest is for the guest phone. */
+  waiting: string;
+  lost: string;
+  over: string;
+  textSize: string;
 }
 
 /** `cloudAuth`, `cloudConnect` and `quota` name the cloud engine through `{engine}`. */
@@ -94,6 +115,26 @@ export const LANGUAGES: readonly Language[] = [
         cloudAuth: '{engine} rejected the API key. Check Settings.',
         cloudConnect: "Can't reach {engine}. Check the internet connection.",
       },
+      room: {
+        title: 'Second phone',
+        help: "Scan this with the other phone's camera. It shows what is said from now on. Anyone with this code can read along until you end it.",
+        share: 'Share link',
+        copied: 'Link copied',
+        phones: 'Connected phones: {n}',
+        joined: 'A phone joined.',
+        end: 'End for everyone',
+        endConfirm: 'End for every connected phone? They will need a new code to come back.',
+        close: 'Close',
+        stopped: {
+          outdated: 'Update nunchi-ears on your Mac, then try again.',
+          replaced: 'Open in another window or on another phone.',
+          ended: 'This room has ended.',
+        },
+        waiting: 'Waiting for the other phone…',
+        lost: "Can't connect. Please scan the code again.",
+        over: 'The conversation has ended. You can close this page.',
+        textSize: 'Text size',
+      },
       errors: {
         auth: 'API key rejected. Check it in Settings.',
         balance: 'Your API balance is empty.',
@@ -153,6 +194,26 @@ export const LANGUAGES: readonly Language[] = [
         replaced: 'Dinleme başka bir cihaza geçti.',
         cloudAuth: '{engine} API anahtarını reddetti. Ayarları kontrol edin.',
         cloudConnect: '{engine} hizmetine ulaşılamıyor. İnternet bağlantısını kontrol edin.',
+      },
+      room: {
+        title: 'İkinci telefon',
+        help: 'Bu kodu diğer telefonun kamerasıyla okutun. O telefonda yalnızca bundan sonra konuşulanlar görünür. Siz bitirene kadar bu koda sahip olan herkes okuyabilir.',
+        share: 'Bağlantıyı paylaş',
+        copied: 'Bağlantı kopyalandı',
+        phones: 'Bağlı telefon: {n}',
+        joined: 'Bir telefon bağlandı.',
+        end: 'Herkes için bitir',
+        endConfirm: 'Bağlı tüm telefonlar için bitirilsin mi? Geri dönmek için yeni bir kod gerekir.',
+        close: 'Kapat',
+        stopped: {
+          outdated: "Mac'inizdeki nunchi-ears'ı güncelleyip tekrar deneyin.",
+          replaced: 'Başka bir pencerede veya telefonda açıldı.',
+          ended: 'Bu oturum sona erdi.',
+        },
+        waiting: 'Diğer telefon bekleniyor…',
+        lost: 'Bağlanılamıyor. Lütfen kodu yeniden okutun.',
+        over: 'Konuşma sona erdi. Bu sayfayı kapatabilirsiniz.',
+        textSize: 'Yazı boyutu',
       },
       errors: {
         auth: 'API anahtarı reddedildi. Ayarlardan kontrol edin.',
@@ -218,6 +279,26 @@ export const LANGUAGES: readonly Language[] = [
         replaced: '다른 기기에서 듣기를 시작했어요.',
         cloudAuth: '{engine}: API 키가 거부되었어요. 설정을 확인해 주세요.',
         cloudConnect: '{engine}에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.',
+      },
+      room: {
+        title: '다른 휴대폰에서 보기',
+        help: '다른 휴대폰 카메라로 이 코드를 찍어 주세요. 지금부터 나누는 대화만 보여요. 끝내기 전까지는 이 코드가 있는 사람은 누구나 볼 수 있어요.',
+        share: '링크 공유',
+        copied: '링크를 복사했어요',
+        phones: '연결된 휴대폰: {n}대',
+        joined: '휴대폰이 연결되었어요.',
+        end: '모두 끝내기',
+        endConfirm: '연결된 모든 휴대폰에서 끝낼까요? 다시 보려면 새 코드가 필요해요.',
+        close: '닫기',
+        stopped: {
+          outdated: 'Mac의 nunchi-ears를 업데이트한 뒤 다시 시도해 주세요.',
+          replaced: '다른 창이나 휴대폰에서 열렸어요.',
+          ended: '이 연결은 끝났어요.',
+        },
+        waiting: '상대방 휴대폰을 기다리고 있어요',
+        lost: '연결할 수 없어요. 코드를 다시 찍어 주세요.',
+        over: '대화가 끝났어요. 이 화면은 닫으셔도 돼요.',
+        textSize: '글자 크기',
       },
       errors: {
         auth: 'API 키가 거부되었어요. 설정에서 확인해 주세요.',

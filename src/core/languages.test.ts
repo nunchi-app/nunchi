@@ -8,11 +8,13 @@ describe('languages', () => {
   });
 
   it.each(LANGUAGES.map((l) => [l.code, l] as const))('%s has every UI string and every error message', (_code, lang) => {
-    const { errors, listenStopped, voiceErrors, ...strings } = lang.ui;
-    Object.values(strings).forEach((s) => expect(s.trim()).not.toBe(''));
+    const { errors, listenStopped, voiceErrors, room, ...strings } = lang.ui;
+    const { stopped, ...roomStrings } = room;
+    Object.values({ ...strings, ...stopped, ...roomStrings }).forEach((s) => expect(s.trim()).not.toBe(''));
     ERROR_KINDS.forEach((kind) => expect(errors[kind]?.trim(), kind).toBeTruthy());
     (['mic', 'auth', 'quota', 'connect', 'replaced', 'cloudAuth', 'cloudConnect'] as const).forEach((k) => expect(listenStopped[k]?.trim(), k).toBeTruthy());
     (['too_short', 'full', 'save', 'off'] as const).forEach((k) => expect(voiceErrors[k]?.trim(), k).toBeTruthy());
+    expect(room.phones).toContain('{n}');
     expect(lang.endonym && lang.promptName && lang.promptNotes).toBeTruthy();
   });
 

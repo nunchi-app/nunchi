@@ -17,6 +17,7 @@
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^29.1.1",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^4.1.12"

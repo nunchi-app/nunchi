@@ -19,7 +19,7 @@ const VOICE_ERRORS: readonly string[] = ['too_short', 'full', 'save', 'off'];
 
 type SocketCtor = new (url: string) => SocketLike;
 type Emit = (event: EngineEvent) => void;
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 /** A remembered voice keeps its `ears:` key across sessions; everything else stays per session. */
 export const speakerKey = (session: string, id: string): string => (VOICE_ID.test(id) ? `ears:${id}` : `${session}:${id}`);

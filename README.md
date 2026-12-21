@@ -41,7 +41,10 @@ answers your questions instead of passing them on.
   Every speech engine and the translator get the list, which helps them hear names right and
   write them the same way every time.
 
-UI in English, Turkish and Korean. Two-phone mode and spoken output are on the [roadmap](#roadmap).
+- **Second phone.** A family member can read along on their own phone after scanning a code.
+  See [Second phone](#second-phone).
+
+UI in English, Turkish and Korean. Spoken output is on the [roadmap](#roadmap).
 
 ## Use it
 
@@ -131,6 +134,19 @@ Known limits (being worked on):
 - iOS stops the microphone when the screen locks: Nunchi keeps the screen on and pauses if it is
   interrupted.
 
+## Second phone
+
+A family member can follow the conversation on their own phone, upright and in large letters, instead of
+reading half of yours. It needs a paired [nunchi-ears](https://github.com/nunchi-app/nunchi-ears) that is
+running, also when you only type.
+
+1. Tap the phone button on the line between the halves. A QR code appears.
+2. They scan it with their camera. Their half opens in their language, with nothing to install or type.
+3. **End for everyone** closes it. It also closes by itself after 12 hours.
+
+They see only what is said after you open it. For now the second phone is for reading; typing on it is
+[next](#roadmap). It has been tried in a desktop browser with the real relay, not yet on real phones.
+
 ## Privacy and security
 
 - Your keys and conversation are stored only in this browser (`localStorage`). The
@@ -140,6 +156,9 @@ Known limits (being worked on):
   the word list go to that service while you listen, and its key goes only to that service. Nunchi
   opts out of Deepgram's model improvement program, so Deepgram does not keep the audio for training.
   Transcripts stay in this browser like typed messages.
+- Second phone: the phones seal every message (AES-256-GCM) with a key that is only in the QR code, so your
+  Mac and its tunnel pass on messages they cannot read. The other phone gets no API key and stores nothing
+  after its tab is closed. Anyone who has the code or link can read along until you end it.
 - Remembered voices are fingerprints (numbers, not audio), kept only on your Mac, and only for
   people you named and ticked after asking them.
 - If you change the API host, you have to enter a key again. The old key is never sent to a new host.
@@ -221,7 +240,7 @@ The full list with status is in [`docs/designs/architecture_research.md`](docs/d
   audio: Whisper, Soniox and Deepgram with the bench in nunchi-ears, and later a streaming model
 - A phone-only engine, for listening without a Mac or a cloud key
 - Spoken output to earbuds, in your own voice
-- Two-phone mode (each person on their own phone); [design draft](docs/designs/two_phone_design_draft.md), nothing built yet
+- Typing on the [second phone](#second-phone), after trying it on real phones; [design](docs/designs/two_phone_design_draft.md)
 - More UI languages (contributions welcome)
 
 ## License

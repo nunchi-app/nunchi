@@ -6,9 +6,11 @@ import { termPieces } from './core/terms';
 import {
   DEFAULT_SETTINGS,
   loadConversation,
+  loadRoom,
   loadSettings,
   loadSpeakerNames,
   saveConversation,
+  saveRoom,
   saveSettings,
   saveSpeakerNames,
   validateBaseUrl,
@@ -17,7 +19,7 @@ import {
   type SettingsError,
 } from './core/storage';
 import { TranslateError, translateStream } from './core/translator';
-import type { ErrorKind, Message, Settings, SideId } from './core/types';
+import { OWNER_FIXABLE, type ErrorKind, type Message, type Settings, type SideId } from './core/types';
 import { openMicrophone } from './listen/capture';
 import { ListenController, type ListenDeps } from './listen/controller';
 import { EarsEngine } from './listen/ears';
@@ -29,7 +31,11 @@ import { guestStatus, liveEntries, ownerStatus, speakerLabel } from './listen/pr
 import { allowedLanguages, route } from './listen/router';
 import { coalesce, segmentToMessage } from './listen/turns';
 import type { EngineEvent, ListenEngine, ListenState, Segment, VoiceInfo } from './listen/types';
+import type { RoomSocketCtor } from './room/connection';
+import { RoomHost, type RoomStatus } from './room/host';
+import type { FamilyHalf } from './room/remote-half';
 import { createPane, type Pane, type PaneHandlers } from './ui/pane';
+import { createRoomDialog, type RoomDialog } from './ui/room-dialog';
 import { createSeam, type Seam } from './ui/seam';
 import { createSettingsDialog, type RememberedVoice, type SettingsDialog } from './ui/settings-dialog';
 import { createSpeakerDialog, type SpeakerDialog } from './ui/speaker-dialog';
@@ -42,7 +48,7 @@ const CHOOSE_ENGINE = 'Choose a listening engine under Listening to use the micr
 const pairNotice = (url: string) => `Use nunchi-ears at ${new URL(url).host} for listening? Check the address, then press Save.`;
 
 /** Seams for tests and other engines; the defaults open the real microphone and nunchi-ears. */
-export type ListenHooks = Partial<Pick<ListenDeps, 'openInput' | 'createEngine'>>;
+export type ListenHooks = Partial<Pick<ListenDeps, 'openInput' | 'createEngine'>> & { readonly RoomSocket?: RoomSocketCtor };
 
 export function mountApp(root: HTMLElement, storage: Storage = localStorage, hooks: ListenHooks = {}): void {
   new NunchiApp(root, storage, hooks).mount();
@@ -68,6 +74,10 @@ class NunchiApp {
   private readonly queue: SerialQueue;
   private readonly liveTranslator: LiveTranslator;
   private readonly listen: ListenController;
+  private readonly room: RoomHost;
+  private readonly roomDialog: RoomDialog;
+  /** The family's half, on this phone and on guest phones. */
+  private readonly family: readonly FamilyHalf[];
 
   constructor(
     private readonly root: HTMLElement,
@@ -94,7 +104,25 @@ class NunchiApp {
     this.toasts = { a: createToast(), b: createToast() };
     this.panes.a.root.append(this.toasts.a.root);
     this.panes.b.root.append(this.toasts.b.root);
-    this.seam = createSeam({ onListen: () => this.toggleListen(), onSettings: () => this.openSettings() });
+    this.seam = createSeam({
+      onListen: () => this.toggleListen(),
+      onSettings: () => this.openSettings(),
+      onRoom: () => this.openRoom(),
+    });
+    this.roomDialog = createRoomDialog({ onRetry: () => this.room.open(), onEnd: () => this.room.end() });
+    this.room = new RoomHost({
+      relay: () => (this.hasRelay() ? { url: this.settings.earsUrl, token: this.settings.earsToken } : null),
+      guestLang: () => this.settings.langB,
+      label: familySpeakers.label,
+      load: () => loadRoom(storage),
+      save: (record) => saveRoom(record, storage),
+      onStatus: (status) => this.onRoomStatus(status),
+      onJoin: () => this.toasts.a.show(this.ownerUi.room.joined),
+      onRetry: (id) => this.retryForGuest(id),
+      page: location.origin + location.pathname,
+      Socket: hooks.RoomSocket,
+    });
+    this.family = [this.panes.b, this.room.half];
     this.dialog = createSettingsDialog({
       onSave: (next, keyReentered) => this.save(next, keyReentered),
       onClear: () => this.clear(),
@@ -128,11 +156,14 @@ class NunchiApp {
   mount(): void {
     this.root.classList.add('table');
     this.root.replaceChildren(this.panes.b.root, this.seam.root, this.panes.a.root);
-    document.body.append(this.dialog.root, this.speakerDialog.root);
+    document.body.append(this.dialog.root, this.speakerDialog.root, this.roomDialog.root);
     this.applySettings();
     this.onListenState('off');
+    this.room.resume();
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') this.listen.pause('hidden');
+      const visible = document.visibilityState === 'visible';
+      if (!visible) this.listen.pause('hidden');
+      this.room.setVisible(visible);
     });
     if (!this.importPairing() && !this.settings.apiKey) this.openSettings(FIRST_RUN);
   }
@@ -163,6 +194,30 @@ class NunchiApp {
     if (!message || message.status !== 'error') return;
     this.replace(asPending(message));
     this.queue.enqueue(id);
+  }
+
+  /** A guest may retry only what a guest could retry on this phone too. */
+  private retryForGuest(id: string): void {
+    const error = this.messages.find((m) => m.id === id)?.error;
+    if (error && !OWNER_FIXABLE.has(error)) this.retry(id);
+  }
+
+  private hasRelay(): boolean {
+    return this.settings.earsUrl !== '' && this.settings.earsToken !== '';
+  }
+
+  private get ownerUi() {
+    return language(this.settings.langA).ui;
+  }
+
+  private openRoom(): void {
+    this.room.open();
+    this.roomDialog.open();
+  }
+
+  private onRoomStatus(status: RoomStatus): void {
+    this.seam.setRoom(this.hasRelay() ? this.ownerUi.room.title : null, status);
+    this.roomDialog.update(status, this.ownerUi);
   }
 
   private reply(side: SideId): void {
@@ -228,7 +283,8 @@ class NunchiApp {
   private onListenState(state: ListenState, detail?: string): void {
     this.seam.setListen(state);
     this.panes.a.setListen(ownerStatus(state, detail, language(this.settings.langA).ui, listenSource(this.settings)));
-    this.panes.b.setListen(guestStatus(state, language(this.settings.langB).ui, detail));
+    const guest = guestStatus(state, language(this.settings.langB).ui, detail);
+    this.family.forEach((half) => half.setListen(guest));
     if (state !== 'listening') this.memory = false; // a reconnect must re-announce memory; names stay
     if (state === 'listening' || this.live.size === 0) return;
     this.live.clear(); // open captions belong to a stream that is gone
@@ -267,7 +323,7 @@ class NunchiApp {
 
   /** A busy table: the same speaker's next sentence joins their message still waiting for translation. */
   private addVoice(message: Message, seed?: LiveResult): void {
-    const merged = coalesce(this.messages, message, (id) => this.queue.isWaiting(id));
+    const merged = coalesce(this.messages, message, (id) => this.queue.isWaiting(id) && !this.room.isBeforeRoom(id));
     if (!merged) {
       if (seed) this.rememberSeed(message.id, seed.text); // before the first render, so the bubble never flickers
       return this.add(message);
@@ -397,6 +453,7 @@ class NunchiApp {
     if (listeningChanged(previous, this.settings)) this.listen.stop(); // the next tap uses the new engine settings
     if (languagesChanged) this.clear();
     this.applySettings();
+    if (previous.earsUrl !== this.settings.earsUrl || previous.earsToken !== this.settings.earsToken) this.room.relayChanged();
     return null;
   }
 
@@ -410,6 +467,7 @@ class NunchiApp {
     this.live.clear();
     this.persist();
     saveSpeakerNames(this.names, this.storage);
+    this.room.cleared();
     this.renderAll();
     this.renderLive();
   }
@@ -439,7 +497,8 @@ class NunchiApp {
 
   private applySettings(): void {
     this.panes.a.configure(this.settings.langA, this.settings.langB);
-    this.panes.b.configure(this.settings.langB, this.settings.langA);
+    this.family.forEach((half) => half.configure(this.settings.langB, this.settings.langA));
+    this.onRoomStatus(this.room.status);
     this.applyLayout();
     this.renderAll();
   }
@@ -456,14 +515,14 @@ class NunchiApp {
 
   private renderAll(): void {
     this.panes.a.render(this.messages, this.streaming);
-    this.panes.b.render(this.messages, this.streaming);
+    this.family.forEach((half) => half.render(this.messages, this.streaming));
   }
 
   private renderMessage(id: string): void {
     const message = this.messages.find((m) => m.id === id);
     if (!message) return;
     this.panes.a.update(message, this.streaming.get(id));
-    this.panes.b.update(message, this.streaming.get(id));
+    this.family.forEach((half) => half.update(message, this.streaming.get(id)));
   }
 
   /** Captions still being spoken show on both halves in the reader's language, source under it (design §4). */
@@ -472,9 +531,9 @@ class NunchiApp {
     const live = [...this.live.values()];
     const translation = (key: string) => this.liveTranslator.translation(key);
     this.panes.a.renderLive(liveEntries(live, 'a', langB, (key) => this.speakerLabel(key), translation));
-    this.panes.b.renderLive(
-      liveEntries(live, 'b', langB, (key) => speakerLabel(key, this.names, language(langB).ui, this.voices), translation),
-    );
+    const label = (key: string) => speakerLabel(key, this.names, language(langB).ui, this.voices);
+    const entries = liveEntries(live, 'b', langB, label, translation);
+    this.family.forEach((half) => half.renderLive(entries));
   }
 
   private persist(): void {

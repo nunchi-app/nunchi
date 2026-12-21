@@ -27,7 +27,7 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     coverage: {
       include: ['src/**/*.ts', 'public/**/*.js'], // the worklet is plain JS, tested from src
-      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/listen/demo.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/listen/demo.ts', 'src/room/fake-relay.ts'],
       reporter: ['text-summary', 'lcov'], // crapper and mutator read LCOV
     },
   },
