@@ -28,10 +28,10 @@ export interface SettingsDialog {
 
 const KEY_URL = 'https://platform.deepseek.com/api_keys';
 const SCENE_PLACEHOLDER =
-  "Dinner with my partner's parents. I'm their daughter's partner, so be warm and respectful.\nNames: Necmi = 네즈미";
-const TERMS_PLACEHOLDER = 'Yebin = 예빈\n냄새 = smell';
+  "Dinner with a friend's family. It's my first visit, so be warm and respectful.\nNames: Alex = 알렉스";
+const TERMS_PLACEHOLDER = 'Minji = 민지\n냄새 = smell';
 const TERMS_HELP =
-  'Names and words people say, one per line. Use = for the same name in another script or a fixed translation (Yebin = 예빈). Sent to the speech engine and the translator.';
+  'Names and words people say, one per line. Use = for the same name in another script or a fixed translation (Minji = 민지). Sent to the speech engine and the translator.';
 
 export function createSettingsDialog(handlers: SettingsHandlers): SettingsDialog {
   const remembered = createRememberedVoices(handlers);
