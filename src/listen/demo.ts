@@ -14,7 +14,7 @@ interface Line {
 const SCRIPT: Line[] = [
   { speaker: '2', role: 'other', language: 'ko', text: '어서 와요, 배고프죠? 많이 드세요.', translation: 'Welcome, you must be hungry. Please eat a lot.' },
   { speaker: '1', role: 'owner', language: 'en', text: 'Thank you so much, everything looks delicious.', translation: '정말 감사합니다, 다 너무 맛있어 보여요.' },
-  { speaker: '3', role: 'other', language: 'ko', text: '네즈미 씨는 한국 음식 좋아해요?', translation: 'Necmi, do you like Korean food?' },
+  { speaker: '3', role: 'other', language: 'ko', text: '알렉스 씨는 한국 음식 좋아해요?', translation: 'Alex, do you like Korean food?' },
   { speaker: '2', role: 'other', language: 'ko', text: '이 김치는 제가 직접 담갔어요.', translation: 'I made this kimchi myself.' },
 ];
 const WORD_MS = 260;

@@ -22,7 +22,7 @@ answers your questions instead of passing them on.
   swap, and they turn the phone toward themselves. No upside-down typing.
 - **Keeps context.** Recent turns go to the model as real examples, so pronouns, names,
   topics and politeness stay consistent.
-- **Gets register right.** A short *scene* note ("dinner with my partner's parents")
+- **Gets register right.** A short *scene* note ("dinner with a friend's family")
   plus per-language rules: Korean honorifics (-시-, 드시다, 어머님/아버님, humble 저희),
   never 당신. Turkish *sen/siz* follows the speaker's level.
 - **Feels instant.** The translation streams in as it is generated.
@@ -37,7 +37,7 @@ answers your questions instead of passing them on.
   captioned live on both halves with the speaker's name, and translated while people are still
   talking. Your own English or Turkish speech appears in Korean on the family's half. It runs on
   your own Mac or, with your own key, in the cloud. See [Listen mode](#listen-mode).
-- **Words and names.** List the names and words your table uses (`Yebin = 예빈`, `냄새 = smell`).
+- **Words and names.** List the names and words your table uses (`Minji = 민지`, `냄새 = smell`).
   Every speech engine and the translator get the list, which helps them hear names right and
   write them the same way every time.
 
@@ -53,9 +53,9 @@ UI in English, Turkish and Korean. Spoken output is on the [roadmap](#roadmap).
 2. Paste an API key. [DeepSeek](https://platform.deepseek.com/api_keys) is the default.
    Any OpenAI-compatible API works; see Settings → Advanced.
 3. Choose **your language** and **their language**, and write a one-line **scene**.
-   Example: "Dinner with my partner's parents."
+   Example: "Dinner with a friend's family."
 4. Under **Words and names**, put one name or word per line, with `=` between the ways it is
-   written or said. Example: `Necmi = 네즈미`.
+   written or said. Example: `Alex = 알렉스`.
 5. Put the phone on the table and start typing.
 
 **Tips**
@@ -125,7 +125,7 @@ path has not been measured again. A busy Mac is slower.
 
 Known limits (being worked on):
 - Soniox, Deepgram and Words and names have not been tried in a real conversation yet.
-- Unusual names can be misheard (네즈미 as 레즈미). Add them to Words and names.
+- Unusual names can be misheard. Add them to Words and names.
 - A sentence with a long pause can arrive in two parts.
 - With nunchi-ears, a new voice gets a label after one line with 2 s of speech (1 s when People at the
   table is 2). Until then, a person who only says short lines may show no speaker.
