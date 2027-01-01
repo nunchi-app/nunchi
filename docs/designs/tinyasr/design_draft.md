@@ -120,7 +120,8 @@ microphone → existing capture → TinyASR ListenEngine → local worker
 - Keep one loaded ASR pack at first. Load another from cache on a switch. Set
   validated Words and names before feeding speech. On confirmation, replay the
   buffered prefix and continue with each new sample once. Keep speech at pauses
-  separate. A fluent mid-sentence switch remains a measured limitation.
+  separate. Measure missed words and routing errors on switches
+  without a pause separately from changes between turns.
 - Use one key per turn and an internal revision per decode. On language change,
   drop the old draft before replay with the same key. Ignore obsolete callbacks.
   Append committed words, replace the open tail, honor word joins and whole-text
@@ -134,6 +135,13 @@ microphone → existing capture → TinyASR ListenEngine → local worker
   change or stop, whichever comes first. Expiry also cancels a late decode. Show
   “Please repeat” if unresolved. Never persist PCM or log transcripts. A fresh turn
   cannot accept a stale tap. Test the time limit with slower readers.
+- Enforce the deadline on the main thread using the captured boundary time.
+  Check elapsed time before accepting or translating a result. On expiry or
+  dismissal invalidate the request and terminate a blocked worker. Require a fresh
+  start if terminated. Between bounded replay chunks, process incoming speech
+  before releasing a result. Discard a replay overtaken by new speech. Browser
+  suspension may delay reclamation. The deadline bounds use of audio and cannot
+  guarantee physical erasure at an exact instant.
 - Feed only confirmed drafts into the existing live translator. Its drop path
   aborts outstanding work. A provider may already have received earlier drafts.
   Measure calls per minute. Do not seed a new language with an old translation.
@@ -176,6 +184,8 @@ to Off, keep the model removal action and preserve other settings. Switching spe
 engines must not erase conversation history. The existing confirmation still applies
 when changing the two display languages.
 
+### Release checks
+
 Check the upstream runtime and model links in the [evaluation](../tinyasr_evaluation.md#upstream-references)
 when pinning a build. Record the library revision, per-file version, digest, size
 and applicable license with the release. Browser and native builds must agree on
@@ -183,7 +193,7 @@ the candidate languages and replay the same synthetic event fixtures.
 
 ## Detailed Implementation Plan
 
-These are proposed changes. Each numbered delivery can stop independently. Use
+These are proposed changes. Each delivery can stop independently. Use
 `nunchi-ears` for A and D, `nunchi` for B and C. No model or recording belongs in Git.
 
 ### A. Local comparison on Apple Silicon
@@ -209,7 +219,8 @@ These are proposed changes. Each numbered delivery can stop independently. Use
 4. **Replay and decide.** Document the pinned setup and the following proposed
    commands in the Ears `README.md`. Use a fresh private directory outside the repo
    and a consented mono 16-bit WAV containing all 300 seconds. Preload models.
-   Disable network during replay. No translation service is needed.
+   Disable network during replay. No translation service is needed. The commands
+   below illustrate calibration only. Repeat across multiple clips for coverage.
 
 ```sh
 uv run python scripts/bench.py run "$WAV" --from 0 --to 300 --languages ko,tr,en --engine ears --out "$OUT/ears.json"
@@ -219,10 +230,17 @@ uv run python scripts/bench.py run "$WAV" --from 0 --to 300 --languages ko,tr,en
 uv run python scripts/bench.py score "$OUT/labels.tsv" "$OUT/ears.json" "$OUT/tiny.json"
 ```
 
-**Comparison rules.** Freeze verified labels before examining candidate output.
-Use disjoint calibration and held-out stretches. Include silence, overlapping voices,
+**Comparison rules.** Use disjoint calibration and held-out recordings. For the
+held-out set, create the TSV from audio alone before seeing either engine's
+transcript or timings. Include start, end, speaker, said, must_have and language.
+Have another listener check uncertain words and boundaries. Freeze the labels,
+then run both engines and score without the labels command. Include silence, overlapping voices,
 KO/TR, KO/EN, three-language changes, mixed phrases and replies under one second.
 Repeat the short-answer sequence in the evaluation with each speaker order.
+Test an English question followed by “네” at 100, 300, 500 and 700 ms gaps.
+Require two correctly routed finals and one final for a same-language hesitation
+below 600 ms. If either fails, test tentative boundaries at short pauses with
+different confident languages on each side. Recheck false splits before advancing.
 Record clip fingerprint, bounds, terms, language order, revisions, model digests,
 hardware, threads, pacing and mode locally. Reject incomplete or mismatched runs.
 
@@ -236,9 +254,20 @@ language. Compare the guest-versus-owner side separately. Count a short answer o
 if its meaning survives on the intended side. Exclude manual rescues from automatic
 success. Report raw counts and rates per language, including missing outputs.
 
-**Proposed thresholds, all unmeasured.** Require more than 97% automatic language
-accuracy, more than 95% short-answer success and no higher wrong-side rate than
-Whisper. Require at least 100 held-out turns per language including 30 short answers
+Add optional `score --review FILE` in `scripts/bench.py`. Use a private TSV
+keyed by the digests of both run and label files and the reference row number.
+Record assigned output line numbers and a bilingual listener's yes/no meaning
+verdict. Number data rows from one, excluding headers. An empty assignment means
+a miss. Require review for every short answer and ambiguous match before a pass.
+Reject duplicates, stale digests and out-of-range rows. A merged line cannot earn
+credit on both sides. Test a reversed meaning despite a matching language and a
+merge spanning opposite sides. Without review, show provisional scores only.
+
+**Proposed thresholds, all unmeasured.** Each language must independently exceed
+97% automatic language accuracy and 95% short-answer success. For each language,
+the fraction of all labelled turns sent to the wrong side must not exceed
+Whisper's. Count misses in each applicable denominator.
+Require at least 100 held-out turns per language including 30 short answers
 each before calling the result conclusive. Report Korean character and Turkish and
 English word error rates including deletions. Investigate any increase above two
 percentage points for Korean or Turkish and every meaning-changing English error.
@@ -264,7 +293,11 @@ back to calibration before any user trial.
    notification and an optional choice method independent of voice memory.
 3. Update `src/listen/controller.ts` to forward choices, stop on local failure and
    ignore previous starts, including permission granted after stop. Release late
-   tracks. Exercise stop, pause, timeout, overflow and restart in
+   tracks. In `src/listen/capture.ts` guard every step after permission, including
+   AudioContext construction and wiring. Stop all tracks and close any created
+   context on failure, even when the controller received no input. Inject both
+   failures in `src/listen/capture.test.ts` and assert resource release.
+   Exercise stop, pause, timeout, overflow and restart in
    `controller.test.ts`. Add `tinyasr.test.ts` and `tinyasr.worker.test.ts` for
    16/44.1/48 kHz duration and continuity, replay changes, expiry races, word
    commits, duplicate finals, silence and worker failure. Check built asset URLs
@@ -290,7 +323,13 @@ back to calibration before any user trial.
    cannot reappear, one final creates one anonymous message, and no pending
    audio or choices reach the family or relay. Test that existing engines,
    typed messages, translation retry and independently paired rooms still work.
-4. Smoke-test desktop Chrome/Edge, then iPhone Safari and installed PWA separately,
+4. Create a local-only test page in `tests/tinyasr-replay.html`, excluded from the
+   public build. Serve it with the production worker on a trusted local test origin.
+   Select a local WAV, feed capture-sized frames in real time, disable translation,
+   rooms and uploads, and export A's run format to private storage. Replay the
+   held-out set through the built worker on each device. Apply A's per-language
+   gates without manual rescue before any user trial. Delete test copies after scoring.
+5. Smoke-test desktop Chrome/Edge, then iPhone Safari and installed PWA separately,
    Android Chrome and Mac Safari. Inspect outbound traffic with a mock translator.
    Test real translation only with consent. Compare cold/warm starts and a full
    hour per target. Log peak memory where available, battery, heat, queue growth,
@@ -327,9 +366,13 @@ decoder time.
    clean installation on each target. Block unsupported systems explicitly.
 4. Extend Ears tests for CLI, models, protocol, pipeline, filters, voices, auth,
    recording and end-to-end pairing. Re-run the same labelled comparison for
-   CPU and hybrid separately. Retain hybrid only if earlier drafts outweigh extra
-   revisions and cost. Return to ordinary Whisper by restarting without the flag
-   on Apple Silicon. No client migration is required.
+   CPU and hybrid separately. Freeze these proposed hybrid limits
+   before evaluating held-out runs against Whisper. Require at least 20% lower
+   median time to first caption, at most 0.1 additional visible rewrites per turn,
+   no increase in translation calls per minute and no worse p95 final delay.
+   Count changes to previously displayed words, excluding simple appends.
+   If any limit fails, restart without the flag on Apple Silicon. No client
+   migration is required.
 
 ### Verification for each delivery
 
