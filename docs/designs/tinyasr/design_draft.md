@@ -157,3 +157,26 @@ Keep Whisper as the Apple Silicon default. For a separate hybrid experiment, Tin
 may supply drafts and Whisper alone decides final pieces, speaker splits and drops.
 Compare GPU time, language corrections, request count and visible delay with ordinary
 Whisper. A CPU build must pass platform checks before users see install instructions.
+
+## Alternatives considered
+
+| Alternative | What it buys | Why we are deferring it |
+| --- | --- | --- |
+| Replace Whisper on day one | One runtime on the Mac | The dinner baseline and English regressions would be harder to check. Keep both paths selectable during evaluation. |
+| Keep every decoder active | Less waiting after language changes | Three packs may use about 360 MiB before other allocations. Try two warm packs only if measured switching cost warrants it. |
+| Translate the first guess | Earlier drafts | Cancellation cannot undo a disclosure or a charge. Measure the wait for confidence, including the manual path. |
+| Discard every uncertain answer immediately | No pending audio or controls | The table would have to repeat short answers. A brief local language choice can recover one turn. Count timeouts and ask again on expiry. |
+| Start with CPU or hybrid Ears | Existing speaker features | Both need a computer. The benchmark can test the runtime before committing to packaging. |
+
+## Privacy and recovery
+
+Keep the experimental option off unless selected. Never download packs for existing
+users on upgrade. If a release must withdraw the engine, map the saved TinyASR choice
+to Off, keep the model removal action and preserve other settings. Switching speech
+engines must not erase conversation history. The existing confirmation still applies
+when changing the two display languages.
+
+Check the upstream runtime and model links in the [evaluation](../tinyasr_evaluation.md#upstream-references)
+when pinning a build. Record the library revision, per-file version, digest, size
+and applicable license with the release. Browser and native builds must agree on
+the candidate languages and replay the same synthetic event fixtures.
