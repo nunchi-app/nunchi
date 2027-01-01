@@ -1,6 +1,6 @@
 # TinyASR in Nunchi Listen
 
-**Author** Necmi Kural · **Proposed** 2027-01-01 · [Scope](concepts_brief.md) · [Prior evaluation](../tinyasr_evaluation.md)
+**Author** Necmi Kural · **Proposed** 2027-01-01 · [Scope](concepts_brief.md) · [Phase A results](phase_a_results.md) · [Prior evaluation](../tinyasr_evaluation.md)
 
 ## Overview
 
